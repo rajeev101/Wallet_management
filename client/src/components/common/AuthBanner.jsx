@@ -1,4 +1,5 @@
 import Logo from "./Logo";
+import branding from '../../../../shared/branding.json';
 
 function AuthBanner() {
   return (
@@ -6,9 +7,9 @@ function AuthBanner() {
       <Logo variant="light" />
 
       <h1>
-        Welcome to Campus
+        Welcome to
         <br />
-        Payment System
+        {branding.name}
       </h1>
 
       <p>

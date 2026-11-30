@@ -6,6 +6,7 @@ import StudentTransactionsPage from "./StudentTransactionsPage";
 import StudentHeader from "./StudentHeader";
 import { Icon } from "./StudentIcon";
 import { getProfile, getMyTransactions, logoutSession } from "../api/auth";
+import Logo from "../components/common/Logo";
 import formatStudentAmount from "./studentAmountFormatter";
 
 const STUDENT_VIEWS = ["dashboard", "scan", "transactions", "addMoney", "profile"];
@@ -627,13 +628,7 @@ function StudentDashboardPage({ setPage, role = "student" }) {
           </button>
           <div>
             <div className="student-brand">
-              <span className="student-brand-icon">
-                <Icon type="wallet" />
-              </span>
-              <div>
-                <strong>Campus Wallet</strong>
-                <span>{roleLabel} Panel</span>
-              </div>
+              <Logo subtitle={`${roleLabel} Panel`} />
             </div>
 
             <nav className="student-nav" aria-label={`${roleLabel} dashboard navigation`}>

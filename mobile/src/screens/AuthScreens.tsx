@@ -35,7 +35,7 @@ export function LoginScreen({ navigation, route }: StackProps<'Login'>) {
     <Button label="Sign In" icon="log-in" busy={action.busy} onPress={submit} />
     <Button label="Forgot Password?" tone="secondary" onPress={() => navigation.navigate('Forgot', { role })} />
     {['student', 'customer'].includes(role) && <Button label="Create Account" tone="secondary" icon="user-plus" onPress={() => navigation.navigate('Register', { role: role as PayerRole })} />}
-    <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 24, gap: 8 }}><Icon name="shield" color={colors.cyan} size={28} /><Heading>Secure Campus Payments</Heading><Txt style={styles.muted}>Campus Wallet</Txt></View>
+    <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 24, gap: 8 }}><Icon name="shield" color={colors.cyan} size={28} /><Heading>Secure Wallet Payments</Heading><Txt style={styles.muted}>MA-PA Wallet</Txt></View>
   </View></Screen>;
 }
 

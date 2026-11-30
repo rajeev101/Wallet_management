@@ -286,7 +286,7 @@ export const createVendorPaymentPayload = (vendor = {}) => {
 
 export const createQrSvg = (payload, options = {}) => {
   const {
-    title = "Campus Wallet Payment QR",
+    title = "MA-PA Wallet Payment QR",
     subtitle = "",
     footer = "",
     moduleSize = 8,

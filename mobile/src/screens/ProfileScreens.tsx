@@ -17,7 +17,7 @@ export function ProfileScreen() {
   const profile = useResource(auth.refreshProfile);
   const action = useAction();
   const user = auth.user!;
-  const logout = () => Alert.alert('Sign Out', 'Sign out of Campus Wallet?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign Out', style: 'destructive', onPress: () => { void action.run(auth.logout); } }]);
+  const logout = () => Alert.alert('Sign Out', 'Sign out of MA-PA Wallet?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign Out', style: 'destructive', onPress: () => { void action.run(auth.logout); } }]);
   return <Screen onRefresh={profile.reload} refreshing={profile.loading}><View style={styles.row}><Avatar name={user.name} uri={user.profilePicture} /><View style={styles.fill}><Heading>{user.name}</Heading><Txt style={styles.muted}>{titleCase(user.accountType)}</Txt></View></View>
     <ResourceState loading={false} error={profile.error} onRetry={profile.reload} />
     <Detail label="Full Name" value={user.name} /><Detail label={`${titleCase(user.accountType)} ID`} value={userCode(user)} /><Detail label="Account Type" value={titleCase(user.accountType)} />

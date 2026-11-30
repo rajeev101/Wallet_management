@@ -1,4 +1,5 @@
 import { Icon } from "./VendorIcon";
+import Logo from "../components/common/Logo";
 
 function VendorSidebar({ activeView, onChangeView, onLogout, mobileOpen, onClose }) {
   return (
@@ -11,13 +12,7 @@ function VendorSidebar({ activeView, onChangeView, onLogout, mobileOpen, onClose
         <span aria-hidden="true">×</span>
       </button>
       <div className="vendor-brand">
-        <span className="vendor-brand-icon">
-          <Icon type="wallet" />
-        </span>
-        <div>
-          <strong>Campus Wallet</strong>
-          <span>Vendor Panel</span>
-        </div>
+        <Logo subtitle="Vendor Panel" />
       </div>
 
       <nav className="vendor-nav" aria-label="Vendor dashboard navigation">

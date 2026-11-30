@@ -1,8 +1,10 @@
 import { File, Paths } from 'expo-file-system';
+import { Asset } from 'expo-asset';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import type { Transaction } from '../types';
 import { dateTime, holder, ledgerBalances, partyName, titleCase } from '../utils/wallet';
+import branding from '../../../shared/branding.json';
 
 const safeName = (value: string) => value.replace(/[^a-z\d_-]/gi, '_').slice(0, 100);
 const htmlEscape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
@@ -15,7 +17,7 @@ export async function exportTransactions(items: Transaction[], name: string, inc
   if (!items.length) throw new Error('No transactions to export.');
   const { default: ExcelJS } = await import('exceljs/dist/exceljs.bare.min.js');
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Campus Wallet'; workbook.created = new Date();
+  workbook.creator = branding.name; workbook.created = new Date();
   const sheet = workbook.addWorksheet('Transactions');
   sheet.columns = [
     { header: 'Transaction ID', key: 'id', width: 30 }, { header: 'Date & Time', key: 'date', width: 25 },
@@ -31,8 +33,8 @@ export async function exportTransactions(items: Transaction[], name: string, inc
     const balance = balances?.get(item._id);
     sheet.addRow({ id: item._id, date: dateTime(item.createdAt), holder: partyName(payer), email: typeof payer === 'object' && payer ? payer.email : '', vendor: partyName(item.vendor), type: titleCase(item.type), amount: Number(item.amount), status: titleCase(item.status), description: item.description || '', before: balance?.before, after: balance?.after, source: balance?.derived ? 'Derived from available history' : 'Recorded' });
   });
-  sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF5200C9' } };
+  sheet.getRow(1).font = { name: branding.typography.family, bold: true, color: { argb: 'FFFFFFFF' } };
+  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${branding.colors.primary.slice(1).toUpperCase()}` } };
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
   sheet.autoFilter = { from: 'A1', to: `${includeBalances ? 'L' : 'I'}${items.length + 1}` };
   sheet.getColumn('amount').numFmt = '#,##0.00';
@@ -49,7 +51,12 @@ export async function shareReceipt(transaction: Transaction) {
     ['Type', titleCase(transaction.type)], ['Amount', `INR ${Number(transaction.amount).toFixed(2)}`],
     ['Status', titleCase(transaction.status)], ['Description', transaction.description || ''],
   ];
-  const result = await Print.printToFileAsync({ html: `<!doctype html><html><head><meta charset="utf-8"><style>@page{margin:40px}body{font-family:Helvetica,sans-serif;color:#070d2e;font-size:13px}h1{color:#5200c9;font-size:24px}h2{font-size:18px}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:12px 0;border-bottom:1px solid #d9e2f2;overflow-wrap:anywhere;vertical-align:top}td:first-child{width:35%;color:#657398}footer{margin-top:30px;font-size:11px;color:#657398}</style></head><body><h1>Campus Wallet</h1><h2>Transaction Receipt</h2><table>${fields.map(([label, value]) => `<tr><td>${htmlEscape(label)}</td><td>${htmlEscape(value)}</td></tr>`).join('')}</table><footer>Generated ${htmlEscape(new Date().toLocaleString())}</footer></body></html>` });
+  const [logoAsset, fontAsset] = await Promise.all([
+    Asset.fromModule(require('../../../shared/assets/ma-pa-logo.png')).downloadAsync(),
+    Asset.fromModule(require('../../../shared/fonts/Nunito-400.ttf')).downloadAsync(),
+  ]);
+  const [logo, font] = await Promise.all([new File(logoAsset.localUri || logoAsset.uri).base64(), new File(fontAsset.localUri || fontAsset.uri).base64()]);
+  const result = await Print.printToFileAsync({ html: `<!doctype html><html><head><meta charset="utf-8"><style>@font-face{font-family:Nunito;src:url(data:font/ttf;base64,${font}) format('truetype')}@page{margin:40px}body{font-family:Nunito,sans-serif;color:${branding.colors.ink};font-size:13px;letter-spacing:0}header{display:flex;align-items:center;gap:16px}header img{width:120px;height:${120 / branding.logoAspectRatio}px;object-fit:contain}h1{color:${branding.colors.primary};font-size:24px}h2{font-size:18px}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:12px 0;border-bottom:1px solid ${branding.colors.line};overflow-wrap:anywhere;vertical-align:top}td:first-child{width:35%;color:${branding.colors.muted}}footer{margin-top:30px;font-size:11px;color:${branding.colors.muted}}</style></head><body><header><img src="data:image/png;base64,${logo}" alt="${branding.name}"><h1>${branding.name}</h1></header><h2>Transaction Receipt</h2><table>${fields.map(([label, value]) => `<tr><td>${htmlEscape(label)}</td><td>${htmlEscape(value)}</td></tr>`).join('')}</table><footer>Generated ${htmlEscape(new Date().toLocaleString())}</footer></body></html>` });
   const file = new File(Paths.cache, `receipt-${safeName(transaction._id)}-${Date.now()}.pdf`);
   new File(result.uri).move(file);
   await shareFile(file.uri, 'application/pdf', 'Transaction Receipt');

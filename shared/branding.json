@@ -1,0 +1,23 @@
+{
+  "name": "MA-PA Wallet",
+  "tagline": "Secure Wallet Payments",
+  "logoAspectRatio": 1,
+  "typography": {
+    "family": "Nunito",
+    "wordmarkWeight": 800,
+    "letterSpacing": 0
+  },
+  "colors": {
+    "primary": "#0040c0",
+    "primaryDark": "#001040",
+    "gold": "#ffc000",
+    "cyan": "#00dfff",
+    "pale": "#edf3ff",
+    "ink": "#071b38",
+    "muted": "#526581",
+    "line": "#d4dfed",
+    "background": "#f5f8fc",
+    "white": "#ffffff",
+    "black": "#000000"
+  }
+}

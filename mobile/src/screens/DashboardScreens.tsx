@@ -3,7 +3,8 @@ import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native
 import { StyleSheet } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Detail, Empty, Heading, Icon, ResourceState, Screen, Stat, Txt } from '../components/ui';
+import { Brand, BrandImage, Button, Detail, Empty, Heading, Icon, ResourceState, Screen, Stat, Txt } from '../components/ui';
+import branding from '../../../shared/branding.json';
 import { TransactionRow } from '../components/TransactionRow';
 import { VendorQr } from '../components/VendorQr';
 import { useAuth } from '../context/AuthContext';
@@ -17,21 +18,21 @@ const ds = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 82, gap: 13, backgroundColor: colors.white },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 6, minHeight: 56, backgroundColor: colors.primaryDark, borderBottomLeftRadius: 4, borderBottomRightRadius: 4, overflow: 'hidden' },
   avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, avatarHead: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary, marginTop: 2 }, avatarBody: { width: 18, height: 10, borderTopLeftRadius: 10, borderTopRightRadius: 10, backgroundColor: colors.primary, marginTop: 2 },
-  greeting: { flex: 1, minWidth: 0, gap: 1 }, greetingTitle: { color: colors.white, fontFamily: fonts.bold, fontSize: 13, lineHeight: 21 }, greetingSubtitle: { color: '#eee4ff', fontSize: 10, lineHeight: 16 },
+  greeting: { flex: 1, minWidth: 0, gap: 1 }, greetingTitle: { color: colors.white, fontFamily: fonts.bold, fontSize: 13, lineHeight: 21 }, greetingSubtitle: { color: colors.background, fontSize: 10, lineHeight: 16 },
   headerAction: { width: 38, height: 44, alignItems: 'center', justifyContent: 'center' }, notificationDot: { position: 'absolute', top: 8, right: 5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#ff5264' },
-  walletCard: { minHeight: 158, borderRadius: 22, padding: 20, overflow: 'hidden', backgroundColor: '#eadcff', borderWidth: 1, borderColor: '#ded0ff', justifyContent: 'flex-start', elevation: 3, shadowColor: '#381173', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  walletHeading: { flexDirection: 'row', alignItems: 'center', gap: 13 }, walletTitle: { color: '#17131e', fontSize: 21, fontFamily: fonts.bold }, balanceLabel: { marginTop: 12, color: '#15121a', fontFamily: fonts.medium, fontSize: 16 }, balance: { color: '#080710', fontFamily: fonts.bold, fontSize: 43, lineHeight: 50 },
-  actionRow: { flexDirection: 'row', gap: 12 }, actionCell: { flex: 1, minWidth: 0 }, actionButton: { minHeight: 56, borderRadius: 20, backgroundColor: '#f1e9ff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 }, actionLabel: { color: colors.primary, fontFamily: fonts.bold, fontSize: 14, flexShrink: 1 },
-  promoCard: { minHeight: 88, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 2, shadowColor: '#26104b', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }, promoCopy: { flex: 1, minWidth: 0, gap: 2 }, promoTitle: { fontFamily: fonts.bold, fontSize: 18, color: '#101018' }, promoSubtitle: { color: '#555878', fontSize: 11 }, shoppingArt: { width: 60, height: 64 },
-  sectionHeading: { marginTop: 2 }, sectionTitle: { color: '#101018', fontFamily: fonts.bold, fontSize: 20, lineHeight: 27 }, summaryRow: { flexDirection: 'row', gap: 7 }, summaryCard: { flex: 1, minWidth: 0, minHeight: 104, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, padding: 8, justifyContent: 'center', gap: 3 }, summaryIcon: { width: 36, height: 36, borderRadius: 9, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center' }, addedIcon: { backgroundColor: '#e4f8e7' }, summaryLabel: { color: '#15151c', fontSize: 12, lineHeight: 17 }, summaryValue: { color: '#0a0910', fontFamily: fonts.bold, fontSize: 21, lineHeight: 26 },
-  quickLink: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }, quickLinkText: { flex: 1, color: '#12121a', fontSize: 16 }, recentHeading: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, bottomClearance: { height: 10 },
+  walletCard: { minHeight: 158, borderRadius: 8, padding: 20, overflow: 'hidden', backgroundColor: colors.pale, borderWidth: 1, borderColor: colors.line, justifyContent: 'flex-start', elevation: 3, shadowColor: colors.primaryDark, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  walletHeading: { flexDirection: 'row', alignItems: 'center', gap: 13 }, walletTitle: { color: colors.primaryDark, fontSize: 21, fontFamily: fonts.bold }, balanceLabel: { marginTop: 12, color: colors.primaryDark, fontFamily: fonts.medium, fontSize: 16 }, balance: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 43, lineHeight: 50 },
+  actionRow: { flexDirection: 'row', gap: 12 }, actionCell: { flex: 1, minWidth: 0 }, actionButton: { minHeight: 56, borderRadius: 8, backgroundColor: colors.pale, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 }, actionLabel: { color: colors.primary, fontFamily: fonts.bold, fontSize: 14, flexShrink: 1 },
+  promoCard: { minHeight: 88, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 2, shadowColor: colors.primaryDark, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }, promoCopy: { flex: 1, minWidth: 0, gap: 2 }, promoTitle: { fontFamily: fonts.bold, fontSize: 18, color: colors.primaryDark }, promoSubtitle: { color: colors.primary, fontSize: 11 }, shoppingArt: { width: 60, height: 64 },
+  sectionHeading: { marginTop: 2 }, sectionTitle: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 20, lineHeight: 27 }, summaryRow: { flexDirection: 'row', gap: 7 }, summaryCard: { flex: 1, minWidth: 0, minHeight: 104, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, padding: 8, justifyContent: 'center', gap: 3 }, summaryIcon: { width: 36, height: 36, borderRadius: 9, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center' }, addedIcon: { backgroundColor: '#e4f8e7' }, summaryLabel: { color: '#15151c', fontSize: 12, lineHeight: 17 }, summaryValue: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 21, lineHeight: 26 },
+  quickLink: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }, quickLinkText: { flex: 1, color: colors.primaryDark, fontSize: 16 }, recentHeading: { marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, bottomClearance: { height: 10 },
 });
 
 function ShoppingIllustration() {
   return <Svg style={{ width: '100%', height: '100%' }} viewBox="0 0 90 72">
     <Path d="M13 28 L19 20 L43 20 L49 28 L48 65 L12 65Z" fill="#ffbd16" /><Path d="M22 29 C22 44 39 44 39 29" fill="none" stroke="#fff3b7" strokeWidth="2.5" />
-    <Path d="M41 20 L48 11 L73 11 L81 20 L79 65 L40 65Z" fill="#5b0fcb" /><Path d="M51 21 C51 1 69 1 69 21" fill="none" stroke="#ac7aff" strokeWidth="4" /><Path d="M20 20 C20 8 39 8 39 20" fill="none" stroke="#ffdc64" strokeWidth="2.5" />
-    <Path d="M4 66 Q44 70 87 66" fill="none" stroke="#eadcff" strokeWidth="3" />
+    <Path d="M41 20 L48 11 L73 11 L81 20 L79 65 L40 65Z" fill={colors.primary} /><Path d="M51 21 C51 1 69 1 69 21" fill="none" stroke={colors.line} strokeWidth="4" /><Path d="M20 20 C20 8 39 8 39 20" fill="none" stroke="#ffdc64" strokeWidth="2.5" />
+    <Path d="M4 66 Q44 70 87 66" fill="none" stroke={colors.background} strokeWidth="3" />
   </Svg>;
 }
 
@@ -44,13 +45,14 @@ export function WalletHomeScreen() {
   const summary = summarize(currentMonth(items));
   return <Screen scroll={false} backgroundColor={colors.white}>
     <View style={[ds.header, { paddingTop: 6 + insets.top }]}>
+      <BrandImage width={48} />
       <Pressable accessibilityRole="button" accessibilityLabel="Profile" onPress={() => navigation.navigate('Wallet', { screen: 'Profile' })} style={ds.avatar}>{user?.profilePicture ? <Image accessibilityLabel={`${user.name} profile photo`} source={{ uri: user.profilePicture }} style={{ width: 44, height: 44, borderRadius: 22 }} /> : <><View style={ds.avatarHead} /><View style={ds.avatarBody} /></>}</Pressable>
-      <View style={ds.greeting}><Txt numberOfLines={1} style={ds.greetingTitle}>Hello, {user!.name} 👋</Txt><Txt style={ds.greetingSubtitle}>{user?.accountType === 'customer' ? 'Customer Account' : 'Student Account'}</Txt></View>
+      <View style={ds.greeting}><Txt numberOfLines={1} style={ds.greetingTitle}>Hello, {user!.name} 👋</Txt><Txt style={ds.greetingSubtitle}>{branding.name}</Txt></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => navigation.navigate('Notifications')} style={ds.headerAction}><Icon name="bell" size={23} color={colors.white} /><View style={ds.notificationDot} /></Pressable>
     </View>
     <ScrollView style={{ backgroundColor: colors.white }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, ds.content]} refreshControl={<RefreshControl refreshing={resource.loading} onRefresh={resource.reload} tintColor={colors.primary} />}>
     <View style={ds.walletCard}>
-      <View style={ds.walletHeading}><Icon name="credit-card" size={28} color={colors.primary} /><Txt style={ds.walletTitle}>Campus Wallet</Txt></View>
+      <Brand compact />
       <Txt style={ds.balanceLabel}>Available Balance</Txt><Txt style={ds.balance}>{money(user?.walletBalance)}</Txt>
     </View>
     <View style={ds.actionRow}>
@@ -72,7 +74,7 @@ export function WalletHomeScreen() {
     <View style={ds.sectionHeading}><Txt accessibilityRole="header" style={ds.sectionTitle}>Quick Links</Txt></View>
     <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Wallet', { screen: 'Profile' })} style={ds.quickLink}><Icon name="user" size={26} color={colors.primary} /><Txt style={ds.quickLinkText}>My Profile</Txt><Icon name="chevron-right" size={22} color={colors.ink} /></Pressable>
     <View style={ds.quickLink}><Icon name="help-circle" size={26} color={colors.primary} /><Txt style={ds.quickLinkText}>Help &amp; Support</Txt><Icon name="chevron-right" size={22} color={colors.ink} /></View>
-    <View style={ds.quickLink}><Icon name="info" size={26} color={colors.primary} /><Txt style={ds.quickLinkText}>About Campus Wallet</Txt><Icon name="chevron-right" size={22} color={colors.ink} /></View>
+    <View style={ds.quickLink}><Icon name="info" size={26} color={colors.primary} /><Txt style={ds.quickLinkText}>About MA-PA Wallet</Txt><Icon name="chevron-right" size={22} color={colors.ink} /></View>
     <View style={ds.bottomClearance} />
     <View style={ds.recentHeading}><Heading>Recent Transactions</Heading><Button label="View All" tone="secondary" onPress={() => navigation.navigate('Wallet', { screen: 'Transactions' })} /></View>
     {items.length ? items.slice(0, 5).map(transaction => <TransactionRow key={transaction._id} transaction={transaction} />) : !resource.loading && <Empty text="No transactions found." />}

@@ -1,12 +1,12 @@
 import { StyleSheet } from 'react-native';
+import branding from '../../../shared/branding.json';
 
 export const colors = {
-  ink: '#070d2e', text: '#1a1d2e', muted: '#657398', line: '#d9e2f2',
-  background: '#f5f7fa', white: '#ffffff', primary: '#5200c9', primaryDark: '#4300b5',
-  cyan: '#1aa9c9', blue: '#2444c2', pale: '#f1ebff', green: '#0c835a',
+  ...branding.colors, text: '#1a1d2e',
+  blue: branding.colors.primary, green: '#0c835a',
   greenSoft: '#ecfdf5', red: '#c92d3b', redSoft: '#fef2f2', amber: '#a65b00', amberSoft: '#fffbeb',
 };
-export const fonts = { regular: 'Inter_400Regular', medium: 'Inter_500Medium', semibold: 'Inter_600SemiBold', bold: 'Inter_700Bold' };
+export const fonts = { regular: 'Nunito_400Regular', medium: 'Nunito_500Medium', semibold: 'Nunito_600SemiBold', bold: 'Nunito_700Bold', brand: 'Nunito_800ExtraBold' };
 export const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: 20, gap: 18, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 36 },

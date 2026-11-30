@@ -30,7 +30,7 @@ export class HttpClient {
     } catch (error) {
       if (error instanceof ApiError) throw error;
       if (controller.signal.aborted) throw new ApiError('The request timed out. Check your connection before trying again.');
-      throw new ApiError('Unable to reach Campus Wallet. Check your internet connection and try again.');
+      throw new ApiError('Unable to reach MA-PA Wallet. Check your internet connection and try again.');
     } finally { clearTimeout(timer); }
   }
 }

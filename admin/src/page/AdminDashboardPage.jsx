@@ -13,6 +13,7 @@ import {
   clearNotifications,
 } from "../api/admin";
 import { getProfile, updateProfile, logoutSession } from "../api/auth";
+import Logo from "../components/common/Logo";
 import VendorCreateDialog from "../components/common/VendorCreateDialog";
 import DeviceManagementSection from "../components/common/DeviceManagementSection";
 
@@ -896,13 +897,7 @@ function AdminDashboardPage({ setPage }) {
           <span aria-hidden="true">×</span>
         </button>
         <div className="admin-brand">
-          <span className="admin-brand-icon">
-            <AdminIcon type="wallet" />
-          </span>
-          <div>
-            <strong>Campus<br />Wallet</strong>
-            <span>Admin Panel</span>
-          </div>
+          <Logo subtitle="Admin Panel" />
           <button type="button" aria-label="Collapse sidebar">
             <AdminIcon type="chevron" />
           </button>
@@ -1071,10 +1066,10 @@ function AdminDashboardPage({ setPage }) {
             {activeView === "devices" && <DeviceManagementSection Icon={AdminIcon} />}
             {activeView === "dashboard" && (
               <>
-                <section className="admin-welcome-banner" aria-label="Welcome to Campus Wallet administration">
+                <section className="admin-welcome-banner" aria-label="Welcome to MA-PA Wallet administration">
                   <div className="admin-welcome-copy">
                     <p>Welcome back, Admin</p>
-                    <h2>Manage Your Campus Wallet</h2>
+                    <h2>Manage Your MA-PA Wallet</h2>
                     <span>Track students, customers, vendors, transactions and wallet activities in one place.</span>
                   </div>
                   <div className="admin-welcome-art" aria-hidden="true">

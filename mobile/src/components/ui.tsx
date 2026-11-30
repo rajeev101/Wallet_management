@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { colors, fonts, styles } from '../styles/theme';
 import { initials, titleCase } from '../utils/wallet';
+import branding from '../../../shared/branding.json';
 
 export type IconName = React.ComponentProps<typeof Feather>['name'];
 export const Icon = ({ name, size = 20, color = colors.primary }: { name: IconName; size?: number; color?: string }) => <Feather name={name} size={size} color={color} />;
@@ -83,7 +84,8 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
 }
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) { return <View style={styles.between}><Txt style={{ flex: 1 }}>{label}</Txt><Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.primary, false: colors.line }} /></View>; }
-export function Brand() { return <View style={[styles.row, { marginBottom: 12 }]}><Image source={require('../../assets/logo.png')} accessibilityLabel="Campus Wallet logo" resizeMode="contain" style={{ width: 52, height: 52, borderRadius: 8 }} /><View><Txt style={styles.heading}>Campus Wallet</Txt><Txt style={styles.small}>Secure Campus Payments</Txt></View></View>; }
+export function Brand({ compact = false }: { compact?: boolean }) { return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: compact ? 0 : 12 }}><BrandImage width={compact ? 60 : 84} /><View style={{ flex: 1, minWidth: 0 }}><Txt style={{ fontFamily: fonts.brand, fontSize: compact ? 18 : 22, lineHeight: compact ? 24 : 29, letterSpacing: 0, color: colors.primary }}>{branding.name}</Txt>{!compact && <Txt style={styles.small}>{branding.tagline}</Txt>}</View></View>; }
+export function BrandImage({ width = 84 }: { width?: number }) { return <Image source={require('../../../shared/assets/ma-pa-logo.png')} accessibilityLabel={`${branding.name} logo`} resizeMode="contain" style={{ width, height: width / branding.logoAspectRatio, borderRadius: 4 }} />; }
 
 const local = StyleSheet.create({
   button: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },

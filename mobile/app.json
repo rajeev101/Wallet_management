@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Campus Wallet",
+    "name": "MA-PA Wallet",
     "slug": "campus-wallet",
-    "version": "1.0.3",
-    "icon": "./assets/logo.png",
+    "version": "1.0.7",
+    "icon": "../shared/assets/ma-pa-icon.png",
     "scheme": "campuswallet",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -17,10 +17,10 @@
     },
     "android": {
       "package": "in.mapawallet.mobile",
-      "versionCode": 4,
+      "versionCode": 8,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/logo.png",
-        "backgroundColor": "#304253"
+        "foregroundImage": "../shared/assets/ma-pa-icon.png",
+        "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
@@ -34,38 +34,41 @@
       [
         "expo-notifications",
         {
+          "icon": "../shared/assets/ma-pa-notification.png",
+          "color": "#0040c0",
           "defaultChannel": "transactions"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Campus Wallet to scan vendor payment QR codes.",
+          "cameraPermission": "Allow MA-PA Wallet to scan vendor payment QR codes.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Campus Wallet to choose your profile photo.",
-          "cameraPermission": "Allow Campus Wallet to scan vendor payment QR codes.",
+          "photosPermission": "Allow MA-PA Wallet to choose your profile photo.",
+          "cameraPermission": "Allow MA-PA Wallet to scan vendor payment QR codes.",
           "microphonePermission": false
         }
       ],
       "expo-font",
+      "expo-asset",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/logo.png",
-          "imageWidth": 300,
+          "image": "../shared/assets/ma-pa-logo.png",
+          "imageWidth": 340,
           "resizeMode": "contain",
-          "backgroundColor": "#304253"
+          "backgroundColor": "#ffffff"
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow Campus Wallet to access your current location while you use the app.",
+          "locationWhenInUsePermission": "Allow MA-PA Wallet to access your current location while you use the app.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false
