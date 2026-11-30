@@ -5,7 +5,6 @@ import PasswordInput from "../common/PasswordInput";
 import Button from "../common/Button";
 
 function LoginForm({ setPage, accountType }) {
-  const isCustomer = accountType === "customer";
   const isVendor = accountType === "vendor";
   const loginRole = isVendor ? "vendor" : accountType || "student";
   const [form, setForm] = useState({
@@ -38,11 +37,8 @@ function LoginForm({ setPage, accountType }) {
       }
       const safeUser = { ...(data.user || {}) };
       delete safeUser.password;
-      if (isVendor && safeUser.accountType !== "vendor") {
-        throw new Error("Use the login page for your account type.");
-      }
-      if (!["student", "customer", "vendor"].includes(safeUser.accountType)) {
-        throw new Error("This account cannot sign in here.");
+      if (safeUser.accountType !== "vendor") {
+        throw new Error("Student and Customer accounts must use the MA-PA Wallet mobile app. Admins must use the Admin login.");
       }
       sessionStorage.setItem("cpacToken", data.token);
       sessionStorage.setItem("cpacUserType", safeUser.accountType);
@@ -107,29 +103,12 @@ function LoginForm({ setPage, accountType }) {
 
       {status && <p className="form-status">{status}</p>}
 
-      {!isVendor && <p className="switch-text">
-        Don't have an account?
-        <button
-          className="link-button"
-          type="button"
-          onClick={() => setPage("register")}
-        >
-          Create Account
+      <p className="switch-text">
+        Student or Customer?
+        <button className="link-button" type="button" onClick={() => setPage("login")}>
+          Use the Mobile App
         </button>
-      </p>}
-
-      {isVendor && (
-        <p className="switch-text">
-          Are you a student?
-          <button className="link-button" type="button" onClick={() => setPage("login")}>
-            Student Login
-          </button>
-        </p>
-      )}
-
-      {isVendor && (
-        <p className="switch-text">Customer?<button className="link-button" type="button" onClick={() => setPage("customer-login")}>Customer Sign In</button></p>
-      )}
+      </p>
 
     </form>
   );
