@@ -9,6 +9,7 @@ import { api } from '../services/api';
 import { styles } from '../styles/theme';
 import type { Transaction } from '../types';
 import { dateTime, mergeUnique, money, positiveAmount } from '../utils/wallet';
+import { validateStudentId } from '../../../shared/validation.mjs';
 
 export function AddMoneyScreen() {
   const { user, refreshProfile } = useAuth();
@@ -36,11 +37,12 @@ export function AddMoneyScreen() {
   };
   useFocusEffect(useCallback(() => { void load(true); void refreshProfile().catch(() => {}); return () => { generation.current += 1; pending.current = false; }; }, []));
   const submit = () => action.run(async () => {
+    if (user?.accountType === 'student') validateStudentId(user.student_id);
     await api.requestFunds(positiveAmount(amount, true));
     setAmount(''); action.setMessage('Your add money request has been submitted to the admin.'); await load(true);
   });
   return <Screen scroll={false}><FlatList data={requests} keyExtractor={item => item._id} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshing={loading && page.current <= 2} onRefresh={() => { void load(true); void refreshProfile().catch(() => {}); }}
-    ListHeaderComponent={<View style={styles.section}><Heading>Request Add Money</Heading><Field label="Amount to Add (INR)" value={amount} onChangeText={value => setAmount(value.replace(/\D/g, '').slice(0, 10))} keyboardType="number-pad" maxLength={10} editable={!action.busy} /><Detail label="Current Balance" value={money(user?.walletBalance)} /><Notice message={action.error} /><Notice message={action.message} success /><Button label="Submit Request" icon="plus" busy={action.busy} onPress={submit} /><Heading>Request History</Heading></View>}
+    ListHeaderComponent={<View style={styles.section}><Heading>Request Add Money</Heading><Field label="Amount to Add (INR)" value={amount} inputRule="wholeAmount" onChangeText={setAmount} keyboardType="number-pad" maxLength={10} editable={!action.busy} /><Detail label="Current Balance" value={money(user?.walletBalance)} /><Notice message={action.error} /><Notice message={action.message} success /><Button label="Submit Request" icon="plus" busy={action.busy} onPress={submit} /><Heading>Request History</Heading></View>}
     renderItem={({ item }) => <View style={styles.listRow}><View style={styles.between}><Txt style={styles.heading}>{money(item.amount)}</Txt><Status value={item.status === 'completed' ? 'approved' : item.status === 'failed' ? 'rejected' : 'pending'} /></View><Txt style={styles.small}>{dateTime(item.createdAt)}</Txt><Txt selectable style={styles.small}>{item._id}</Txt></View>}
     ListEmptyComponent={loading ? <Loading /> : !error ? <Empty text="No request history found." /> : null}
     onEndReached={() => { if (hasMore && !error) void load(); }} onEndReachedThreshold={0.25}

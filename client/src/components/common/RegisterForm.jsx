@@ -3,6 +3,7 @@ import PasswordInput from "../common/PasswordInput";
 import Button from "../common/Button";
 import { useState } from "react";
 import { signupUser } from "../../api/auth";
+import { isSamagraInput, validateSamagraId, validateStudentId, validationError, SAMAGRA_ERROR } from "../../../../shared/validation.mjs";
 
 function RegisterForm({ setPage }) {
   const [accountType, setAccountType] = useState("");
@@ -18,6 +19,8 @@ function RegisterForm({ setPage }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (event) => {
+    if (event.target.name === "samagra_id" && !isSamagraInput(event.target.value)) { setStatus(SAMAGRA_ERROR); return; }
+    if (["student_id", "samagra_id"].includes(event.target.name)) setStatus(validationError(event.target.name === "student_id" ? validateStudentId : validateSamagraId, event.target.value));
     setForm({
       ...form,
       [event.target.name]: event.target.value,
@@ -39,8 +42,10 @@ function RegisterForm({ setPage }) {
     }
 
     const identityField = accountType === "student" ? "student_id" : "samagra_id";
-    if (!form[identityField].trim()) {
-      setStatus(accountType === "student" ? "Student ID is required." : "Samagra ID is required.");
+    const validator = accountType === "student" ? validateStudentId : validateSamagraId;
+    const identityError = validationError(validator, form[identityField]);
+    if (identityError) {
+      setStatus(identityError);
       return;
     }
 
@@ -52,7 +57,7 @@ function RegisterForm({ setPage }) {
         email: form.email,
         password: form.password,
         accountType,
-        [identityField]: form[identityField].trim(),
+        [identityField]: validator(form[identityField]),
       });
       setStatus("Account created. You can sign in now.");
       setPage(accountType === "customer" ? "customer-login" : "login");
@@ -116,6 +121,9 @@ function RegisterForm({ setPage }) {
           value={accountType === "student" ? form.student_id : form.samagra_id}
           onChange={handleChange}
           autoComplete="off"
+          maxLength={accountType === "customer" ? 8 : undefined}
+          pattern={accountType === "customer" ? "[A-Za-z0-9]{8}" : undefined}
+          onInvalid={(event) => setStatus(validationError(accountType === "student" ? validateStudentId : validateSamagraId, event.target.value))}
         />
       )}
 

@@ -13,6 +13,10 @@ const notificationSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    isRead: {
+      type: Boolean,
+      default: false,
+    },
     type: {
       type: String,
       enum: ["wallet_request", "wallet_status", "payment"],

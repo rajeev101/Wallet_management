@@ -21,6 +21,8 @@ const getStoredStudent = () => {
       email: storedUser.email || "",
       phone: storedUser.phone || "",
       accountType: storedUser.accountType || "student",
+      student_id: storedUser.student_id || "",
+      samagra_id: storedUser.samagra_id || "",
       walletBalance: storedUser.walletBalance || 0,
     };
   } catch {
@@ -401,6 +403,8 @@ function StudentDashboardPage({ setPage, role = "student" }) {
             email: safeUser.email || "",
             phone: safeUser.phone || "",
             accountType: safeUser.accountType || "student",
+            student_id: safeUser.student_id || "",
+            samagra_id: safeUser.samagra_id || "",
             walletBalance: safeUser.walletBalance || 0,
           });
         }

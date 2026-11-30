@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import StudentHeader from "./StudentHeader";
 import { getProfile, updateProfile } from "../api/auth";
 import ChangePasswordForm from "../components/common/ChangePasswordForm";
+import { validateStudentId, validateSamagraId, isSamagraInput, validationError, SAMAGRA_ERROR } from "../../../shared/validation.mjs";
 
 const getStoredStudent = () => {
   try {
@@ -14,6 +15,8 @@ const getStoredStudent = () => {
       phone: storedUser.phone || "",
       profilePicture: storedUser.profilePicture || "",
       accountType: storedUser.accountType || "student",
+      student_id: storedUser.student_id || "",
+      samagra_id: storedUser.samagra_id || "",
       walletBalance: storedUser.walletBalance || 0,
     };
   } catch {
@@ -27,15 +30,6 @@ const getStoredStudent = () => {
       walletBalance: 0,
     };
   }
-};
-
-const createStudentId = (id, role = "student") => {
-  const prefix = role === "customer" ? "CUS" : "STU";
-  if (!id) {
-    return `${prefix}12345`;
-  }
-
-  return `${prefix}${id.slice(-5).toUpperCase()}`;
 };
 
 const getNameInitials = (name = "Student") => {
@@ -67,6 +61,7 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
     email: student.email,
     phone: student.phone,
     photo: student.profilePicture,
+    identity: (student.accountType === "customer" ? student.samagra_id : student.student_id) || "",
   });
   const [status, setStatus] = useState({ message: "", type: "success" });
   const [isSaving, setIsSaving] = useState(false);
@@ -94,6 +89,8 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
           phone: safeUser.phone || "",
           profilePicture: safeUser.profilePicture || "",
           accountType: safeUser.accountType || "student",
+          student_id: safeUser.student_id || "",
+          samagra_id: safeUser.samagra_id || "",
           walletBalance: safeUser.walletBalance || 0,
         };
 
@@ -105,6 +102,7 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
           email: nextStudent.email,
           phone: nextStudent.phone,
           photo: nextStudent.profilePicture,
+          identity: (nextStudent.accountType === "customer" ? nextStudent.samagra_id : nextStudent.student_id) || "",
         });
       })
       .catch(() => {
@@ -127,19 +125,20 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
   }, []);
 
   const roleLabel = student.accountType === "customer" ? "Customer" : "Student";
-  const studentId = createStudentId(student.id, student.accountType);
+  const studentId = (student.accountType === "customer" ? student.samagra_id : student.student_id) || "Not available";
   const displayName = profile.name.trim() || roleLabel;
   const studentInitials = getNameInitials(displayName);
   const profilePhoto = profile.photo || "";
 
   const handleChange = (event) => {
     const { name, value } = event.target;
+    if (name === "identity" && student.accountType === "customer" && !isSamagraInput(value)) { setStatus({ message: SAMAGRA_ERROR, type: "error" }); return; }
 
     setProfile((currentProfile) => ({
       ...currentProfile,
       [name]: value,
     }));
-    setStatus({ message: "", type: "success" });
+    setStatus({ message: name === "identity" ? validationError(student.accountType === "customer" ? validateSamagraId : validateStudentId, value) : "", type: "error" });
   };
 
   const handleProfileImage = (event) => {
@@ -188,10 +187,13 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
     setIsSaving(true);
 
     try {
+      const identityField = student.accountType === "customer" ? "samagra_id" : "student_id";
+      const identity = (student.accountType === "customer" ? validateSamagraId : validateStudentId)(profile.identity);
       const data = await updateProfile(
         {
           name: profile.name.trim(),
           profilePicture: profile.photo,
+          [identityField]: identity,
         },
         token
       );
@@ -204,6 +206,8 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
         phone: safeUser.phone || "",
         profilePicture: safeUser.profilePicture || "",
         accountType: safeUser.accountType || "student",
+        student_id: safeUser.student_id || "",
+        samagra_id: safeUser.samagra_id || "",
         walletBalance: safeUser.walletBalance !== undefined ? safeUser.walletBalance : student.walletBalance,
       };
 
@@ -216,6 +220,7 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
         email: nextStudent.email,
         phone: nextStudent.phone,
         photo: nextStudent.profilePicture,
+        identity: (nextStudent.accountType === "customer" ? nextStudent.samagra_id : nextStudent.student_id) || "",
       });
       setStatus({ message: "Profile changes saved.", type: "success" });
       setIsEditingProfile(false);
@@ -247,7 +252,7 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
               <span>{displayName}</span>
             </div>
             <div>
-              <strong>{roleLabel} ID</strong>
+              <strong>{student.accountType === "customer" ? "Samagra ID" : "Student ID"}</strong>
               <span>{studentId}</span>
             </div>
             <div>
@@ -360,6 +365,11 @@ function StudentProfilePage({ initialStudent, onProfileChange, onLogout }) {
                 placeholder="Enter full name"
                 autoComplete="name"
               />
+            </div>
+
+            <label htmlFor="profileIdentity">{student.accountType === "customer" ? "Samagra ID" : "Student ID"}</label>
+            <div className="profile-input">
+              <input id="profileIdentity" name="identity" type="text" value={profile.identity} onChange={handleChange} maxLength={student.accountType === "customer" ? 8 : undefined} aria-required="true" autoComplete="off" />
             </div>
 
             <label htmlFor="studentEmail">Email Address</label>

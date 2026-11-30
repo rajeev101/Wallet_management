@@ -1,3 +1,4 @@
+import { parseWholeAmount } from '../../../shared/validation.mjs';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV ? "http://127.0.0.1:5050/api/v1" : "/api/v1");
 
@@ -52,7 +53,7 @@ export const deactivateVendor = (id) =>
   request(`/admin/vendor/${id}/deactivate`, undefined, { method: "PUT" });
 
 export const addMoneyToStudent = (payload) =>
-  request("/admin/add-money", payload, { method: "POST" });
+  request("/admin/add-money", { ...payload, amount: parseWholeAmount(payload.amount) }, { method: "POST" });
 
 export const getAdminTransactions = (vendorId = "") =>
   request(`/admin/transactions${vendorId ? `?vendorId=${encodeURIComponent(vendorId)}` : ""}`);
@@ -63,6 +64,9 @@ export const updateWalletRequestStatus = (id, payload) =>
   request(`/admin/wallet/request/${id}`, payload, { method: "PUT" });
 
 export const getNotifications = () => request("/auth/notifications");
+
+export const markNotificationsRead = (ids) =>
+  request("/auth/notifications/read", { ids }, { method: "PUT" });
 
 export const clearNotifications = () =>
   request("/auth/notifications", undefined, { method: "DELETE" });

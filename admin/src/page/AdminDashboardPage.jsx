@@ -10,12 +10,14 @@ import {
   getAdminWalletRequests,
   updateWalletRequestStatus,
   getNotifications,
+  markNotificationsRead,
   clearNotifications,
 } from "../api/admin";
 import { getProfile, updateProfile, logoutSession } from "../api/auth";
 import Logo from "../components/common/Logo";
 import VendorCreateDialog from "../components/common/VendorCreateDialog";
 import DeviceManagementSection from "../components/common/DeviceManagementSection";
+import { createNotificationInbox } from "../../../shared/notificationInbox";
 
 const formatNumber = (value) => new Intl.NumberFormat("en-US").format(Number(value || 0));
 const formatMoney = (value) => `₹${formatNumber(Math.round(Number(value || 0)))}`;
@@ -335,6 +337,8 @@ function AdminDashboardPage({ setPage }) {
   const [isLoading, setIsLoading] = useState(true);
   const [walletRequests, setWalletRequests] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const inboxRef = useRef(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [transactionTab, setTransactionTab] = useState("student");
@@ -501,18 +505,16 @@ function AdminDashboardPage({ setPage }) {
   useEffect(() => {
     if (!sessionStorage.getItem("cpacToken")) return undefined;
 
-    const loadNotifications = async () => {
-      try {
-        const data = await getNotifications();
-        setNotifications(data.notifications || []);
-      } catch (notificationError) {
-        console.error("Failed to load notifications:", notificationError);
-      }
-    };
-
-    loadNotifications();
-    const interval = window.setInterval(loadNotifications, 5000);
-    return () => window.clearInterval(interval);
+    const inbox = createNotificationInbox({
+      container: notifRef.current,
+      load: getNotifications,
+      markRead: markNotificationsRead,
+      clear: clearNotifications,
+      onChange: data => { setNotifications(data.notifications); setUnreadCount(data.unreadCount); },
+      onError: error => console.error("Failed to update notifications:", error),
+    });
+    inboxRef.current = inbox;
+    return () => inbox.stop();
   }, []);
 
   useEffect(() => {
@@ -615,8 +617,7 @@ function AdminDashboardPage({ setPage }) {
 
   const handleClearNotif = async () => {
     try {
-      await clearNotifications();
-      setNotifications([]);
+      await inboxRef.current?.clear();
     } catch (notificationError) {
       console.error("Failed to clear notifications:", notificationError);
     }
@@ -972,14 +973,14 @@ function AdminDashboardPage({ setPage }) {
               <button
                 className={`notification-button${isNotifOpen ? " active" : ""}`}
                 type="button"
-                aria-label="Notifications"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
                 onClick={() => {
                   setIsNotifOpen(!isNotifOpen);
                   setIsProfileOpen(false);
                 }}
               >
                 <AdminIcon type="bell" />
-                {notifications.length > 0 && <span />}
+                {unreadCount > 0 && <span className="notification-unread-count">{unreadCount}</span>}
               </button>
 
               {isNotifOpen && (
@@ -995,7 +996,7 @@ function AdminDashboardPage({ setPage }) {
                   <div className="notification-list">
                     {notifications.length > 0 ? (
                       notifications.map((notif) => (
-                        <div key={notif._id} className="notification-item">
+                        <div key={notif._id} className="notification-item" data-notification-id={notif.isRead !== true ? notif._id : undefined}>
                           <p>{notif.text}</p>
                           <span className="notif-time">{new Date(notif.createdAt).toLocaleString()}</span>
                         </div>

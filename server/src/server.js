@@ -20,6 +20,7 @@ const PORT =
 
 const startServer = async () => {
   await connectDB();
+  await require("./models/user.model").init().catch(() => { throw new Error("User identity indexes could not be created. Resolve duplicate Student/Samagra IDs before starting the API."); });
   await bootstrapAdmin();
   const repairedWallets = await ensureUserWallets();
 

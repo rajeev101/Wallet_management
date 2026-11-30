@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./VendorIcon";
-import { clearNotifications, getNotifications, logoutSession } from "../api/auth";
+import { clearNotifications, getNotifications, markNotificationsRead, logoutSession } from "../api/auth";
+import { createNotificationInbox } from "../../../shared/notificationInbox";
 
 const getNameInitials = (name = "Vendor") => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -48,6 +49,8 @@ export function VendorTopbarActions({ vendor = {}, onLogout }) {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const inboxRef = useRef(null);
 
   const notifRef = useRef(null);
   const profileRef = useRef(null);
@@ -74,20 +77,16 @@ export function VendorTopbarActions({ vendor = {}, onLogout }) {
     const token = sessionStorage.getItem("cpacToken");
     if (!token) return undefined;
 
-    const loadNotifications = async () => {
-      try {
-        const data = await getNotifications(token);
-        setNotifications(data.notifications || []);
-      } catch (error) {
-        console.error("Failed to load notifications:", error);
-      }
-    };
-
-    loadNotifications();
-
-    const interval = window.setInterval(loadNotifications, 5000);
-
-    return () => window.clearInterval(interval);
+    const inbox = createNotificationInbox({
+      container: notifRef.current,
+      load: () => getNotifications(token),
+      markRead: ids => markNotificationsRead(token, ids),
+      clear: () => clearNotifications(token),
+      onChange: data => { setNotifications(data.notifications); setUnreadCount(data.unreadCount); },
+      onError: error => console.error("Failed to update notifications:", error),
+    });
+    inboxRef.current = inbox;
+    return () => inbox.stop();
   }, []);
 
   const handleClearNotif = async () => {
@@ -95,8 +94,7 @@ export function VendorTopbarActions({ vendor = {}, onLogout }) {
     if (!token) return;
 
     try {
-      await clearNotifications(token);
-      setNotifications([]);
+      await inboxRef.current?.clear();
     } catch (error) {
       console.error("Failed to clear notifications:", error);
     }
@@ -127,14 +125,14 @@ export function VendorTopbarActions({ vendor = {}, onLogout }) {
         <button
           className={`vendor-notification${isNotifOpen ? " active" : ""}`}
           type="button"
-          aria-label="Notifications"
+          aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
           onClick={() => {
             setIsNotifOpen(!isNotifOpen);
             setIsProfileOpen(false);
           }}
         >
           <Icon type="bell" />
-          {notifications.length > 0 && <span />}
+          {unreadCount > 0 && <span className="notification-unread-count">{unreadCount}</span>}
         </button>
 
         {isNotifOpen && (
@@ -156,7 +154,7 @@ export function VendorTopbarActions({ vendor = {}, onLogout }) {
             <div className="notification-list">
               {notifications.length > 0 ? (
                 notifications.map((notif) => (
-                  <div key={notif._id} className="notification-item">
+                  <div key={notif._id} className="notification-item" data-notification-id={notif.isRead !== true ? notif._id : undefined}>
                     <p>{notif.text}</p>
 
                     <span className="notif-time">
@@ -234,6 +232,8 @@ function VendorAppbar({ title, vendor = {}, onLogout }) {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const inboxRef = useRef(null);
 
   const notifRef = useRef(null);
   const profileRef = useRef(null);
@@ -260,20 +260,16 @@ function VendorAppbar({ title, vendor = {}, onLogout }) {
     const token = sessionStorage.getItem("cpacToken");
     if (!token) return undefined;
 
-    const loadNotifications = async () => {
-      try {
-        const data = await getNotifications(token);
-        setNotifications(data.notifications || []);
-      } catch (error) {
-        console.error("Failed to load notifications:", error);
-      }
-    };
-
-    loadNotifications();
-
-    const interval = window.setInterval(loadNotifications, 5000);
-
-    return () => window.clearInterval(interval);
+    const inbox = createNotificationInbox({
+      container: notifRef.current,
+      load: () => getNotifications(token),
+      markRead: ids => markNotificationsRead(token, ids),
+      clear: () => clearNotifications(token),
+      onChange: data => { setNotifications(data.notifications); setUnreadCount(data.unreadCount); },
+      onError: error => console.error("Failed to update notifications:", error),
+    });
+    inboxRef.current = inbox;
+    return () => inbox.stop();
   }, []);
 
   const handleClearNotif = async () => {
@@ -281,8 +277,7 @@ function VendorAppbar({ title, vendor = {}, onLogout }) {
     if (!token) return;
 
     try {
-      await clearNotifications(token);
-      setNotifications([]);
+      await inboxRef.current?.clear();
     } catch (error) {
       console.error("Failed to clear notifications:", error);
     }
@@ -346,14 +341,14 @@ function VendorAppbar({ title, vendor = {}, onLogout }) {
           <button
             className={`vendor-notification${isNotifOpen ? " active" : ""}`}
             type="button"
-            aria-label="Notifications"
+            aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
             onClick={() => {
               setIsNotifOpen(!isNotifOpen);
               setIsProfileOpen(false);
             }}
           >
             <Icon type="bell" />
-            {notifications.length > 0 && <span />}
+            {unreadCount > 0 && <span className="notification-unread-count">{unreadCount}</span>}
           </button>
 
           {isNotifOpen && (
@@ -378,6 +373,7 @@ function VendorAppbar({ title, vendor = {}, onLogout }) {
                     <div
                       key={notif._id}
                       className="notification-item"
+                      data-notification-id={notif.isRead !== true ? notif._id : undefined}
                     >
                       <p>{notif.text}</p>
 

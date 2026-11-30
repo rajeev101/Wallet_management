@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { parseWholeAmount, validationError, AMOUNT_ERROR } = require("../../../shared/validation.mjs");
 
 const transactionSchema = new mongoose.Schema(
   {
@@ -21,6 +22,10 @@ const transactionSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 0,
+      validate: { validator: function (value) {
+        if (this instanceof mongoose.Document && !this.isNew && !this.isModified("amount")) return true;
+        return !validationError(parseWholeAmount, value);
+      }, message: AMOUNT_ERROR },
     },
     status: {
       type: String,

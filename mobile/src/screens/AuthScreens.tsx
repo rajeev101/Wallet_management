@@ -55,7 +55,7 @@ export function RegisterScreen({ navigation, route }: StackProps<'Register'>) {
     <Field label="Full Name" value={form.name} onChangeText={value => change('name', value)} autoCapitalize="words" autoComplete="name" editable={!action.busy} />
     <Field label="Email Address" value={form.email} onChangeText={value => change('email', value)} keyboardType="email-address" autoComplete="email" editable={!action.busy} />
     <Choice label="Account Type" value={role} onChange={value => { setRole(value); change('identity', ''); }} options={[{ label: 'Student', value: 'student' }, { label: 'Customer', value: 'customer' }]} />
-    <Field label={role === 'student' ? 'Student ID' : 'Samagra ID'} value={form.identity} onChangeText={value => change('identity', value)} editable={!action.busy} />
+    <Field key={role} label={role === 'student' ? 'Student ID' : 'Samagra ID'} value={form.identity} inputRule={role === 'student' ? 'studentId' : 'samagra'} maxLength={role === 'customer' ? 8 : undefined} onChangeText={value => change('identity', value)} editable={!action.busy} />
     <Field label="Password" value={form.password} onChangeText={value => change('password', value)} secureTextEntry autoComplete="new-password" editable={!action.busy} />
     <Field label="Confirm Password" value={form.confirmPassword} onChangeText={value => change('confirmPassword', value)} secureTextEntry autoComplete="new-password" editable={!action.busy} />
     <Notice message={action.error} /><Notice message={action.message} success />

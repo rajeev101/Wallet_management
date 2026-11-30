@@ -29,6 +29,7 @@ const { registerDevice, unregisterDevice } = require("../controllers/push.contro
 const {
   getNotifications,
   clearNotifications,
+  markNotificationsRead,
 } = require("../controllers/notification.controller");
 
 router.post("/signup", signup);
@@ -62,6 +63,7 @@ router.get("/transactions", authMiddleware, getMyTransactions);
 router.get("/vendors", authMiddleware, authMiddleware.requireRoles("student", "customer"), getApprovedVendors);
 router.get("/vendors/:id", authMiddleware, authMiddleware.requireRoles("student", "customer"), getVendorById);
 router.get("/notifications", authMiddleware, getNotifications);
+router.put("/notifications/read", authMiddleware, markNotificationsRead);
 router.delete("/notifications", authMiddleware, clearNotifications);
 router.post("/push/devices", authMiddleware, authMiddleware.requireRoles("student", "customer"), registerDevice);
 router.delete("/push/devices", authMiddleware, authMiddleware.requireRoles("student", "customer"), unregisterDevice);

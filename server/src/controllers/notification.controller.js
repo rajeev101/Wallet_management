@@ -1,4 +1,5 @@
 const Notification = require("../models/notification.model");
+const mongoose = require("mongoose");
 
 exports.getNotifications = async (req, res) => {
   try {
@@ -6,7 +7,29 @@ exports.getNotifications = async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(100);
 
-    res.status(200).json({ success: true, notifications });
+    const unreadCount = await Notification.countDocuments({
+      recipient: req.user.userId,
+      isRead: { $ne: true },
+    });
+    res.status(200).json({ success: true, notifications, unreadCount });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+exports.markNotificationsRead = async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100 ||
+      !ids.every(id => mongoose.isObjectIdOrHexString(id))) {
+    return res.status(400).json({ success: false, message: "Provide 1 to 100 valid notification IDs" });
+  }
+  try {
+    await Notification.updateMany(
+      { recipient: req.user.userId, _id: { $in: ids }, isRead: { $ne: true } },
+      { $set: { isRead: true } }
+    );
+    const unreadCount = await Notification.countDocuments({ recipient: req.user.userId, isRead: { $ne: true } });
+    res.status(200).json({ success: true, unreadCount });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

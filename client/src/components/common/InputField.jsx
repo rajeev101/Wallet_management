@@ -8,6 +8,7 @@ function InputField({
   autoComplete,
   required = true,
   icon = type === "email" ? "mail" : "user",
+  ...inputProps
 }) {
   return (
     <div className="input-group">
@@ -16,6 +17,7 @@ function InputField({
       <div className="input-box">
         <FieldIcon name={icon} />
         <input
+          {...inputProps}
           id={name}
           name={name}
           type={type}

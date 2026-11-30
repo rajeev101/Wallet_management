@@ -1,3 +1,4 @@
+import { parseWholeAmount } from '../../../shared/validation.mjs';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV ? "http://127.0.0.1:5050/api/v1" : "/api/v1");
 
@@ -52,13 +53,13 @@ export const changePassword = (payload, token) =>
   request("/auth/password", payload, { method: "PUT", token });
 
 export const createWalletRequest = (payload, token) =>
-  request("/auth/wallet/request", payload, { method: "POST", token });
+  request("/auth/wallet/request", { ...payload, amount: parseWholeAmount(payload.amount) }, { method: "POST", token });
 
 export const getWalletRequests = (token, page = 1, limit = 5) =>
   request(`/auth/wallet/requests?page=${page}&limit=${limit}`, undefined, { method: "GET", token });
 
 export const makePayment = (payload, token) =>
-  request("/auth/pay", payload, { method: "POST", token });
+  request("/auth/pay", { ...payload, amount: parseWholeAmount(payload.amount) }, { method: "POST", token });
 
 export const getMyTransactions = (token) =>
   request("/auth/transactions", undefined, { method: "GET", token });
@@ -71,6 +72,9 @@ export const getVendorById = (id, token) =>
 
 export const getNotifications = (token) =>
   request("/auth/notifications", undefined, { method: "GET", token });
+
+export const markNotificationsRead = (token, ids) =>
+  request("/auth/notifications/read", { ids }, { method: "PUT", token });
 
 export const clearNotifications = (token) =>
   request("/auth/notifications", undefined, { method: "DELETE", token });
