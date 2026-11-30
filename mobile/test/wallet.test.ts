@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CommonActions, DrawerActions, DrawerRouter, StackActions, StackRouter } from '@react-navigation/routers';
-import { currentMonth, filterTransactions, ledgerBalances, loginAllowed, mergeUnique, paymentPayload, positiveAmount, roles, signupPayload, summarize, transactionsFor, validVendorId } from '../src/utils/wallet';
+import { currentMonth, filterTransactions, ledgerBalances, loginAllowed, mergeUnique, passwordError, paymentPayload, positiveAmount, roles, signupPayload, summarize, transactionsFor, validVendorId } from '../src/utils/wallet';
 import { ApiError, HttpClient } from '../src/services/http';
 import { createIdentityStore, type InstallationIdentity } from '../src/services/installationIdentity';
 import { WalletApi } from '../src/services/walletApi';
@@ -75,15 +75,27 @@ test('camera permission failure does not prevent requesting foreground location'
 test('signup preserves distinct Student/Customer identity fields', () => {
   const form = { name: ' Test ', email: 'TEST@example.invalid ', password: 'password', confirmPassword: 'password', identity: ' ID1 ' };
   assert.equal(signupPayload(form, 'student').student_id, 'ID1');
-  for (const identity of ['ABC12345', '12345678', 'AB12CD34', '00001234']) {
+  for (const identity of ['87654321', '12345678', '00000000', '00001234']) {
     const payload = signupPayload({ ...form, identity }, 'customer');
     assert.equal(payload.samagra_id, identity);
     assert.equal(payload.student_id, undefined);
   }
-  for (const identity of ['ABC123456', 'ABC@1234', 'ABC 1234', 'ID1', '']) assert.throws(() => signupPayload({ ...form, identity }, 'customer'), /Samagra ID/);
+  for (const identity of ['ABC12345', 'AB12CD34', '1234567', '123456789', '123@5678', '123 5678', 'ID1', '']) assert.throws(() => signupPayload({ ...form, identity }, 'customer'), /Samagra ID/);
   for (const identity of ['', '   ']) assert.throws(() => signupPayload({ ...form, identity }, 'student'), /Student ID is required\./);
   assert.throws(() => signupPayload({ ...form, identity: '' }, 'customer'), /Samagra/);
   assert.throws(() => signupPayload({ ...form, confirmPassword: 'different' }, 'student'), /match/);
+});
+
+test('new passwords accept 8-16 characters including letters, digits and symbols without alteration', () => {
+  for (const password of ['abcdefgh', '12345678', '@#$%&*!?', 'Ab1@5678', 'Ab1@567890123456', ' Ab1@567']) {
+    assert.equal(passwordError(password, password), '');
+    assert.equal(signupPayload({ name: 'Test', email: 'test@example.invalid', identity: '00001234', password, confirmPassword: password }, 'customer').password, password);
+  }
+  for (const password of ['', '1234567', '12345678901234567']) {
+    assert.match(passwordError(password, password), /8 and 16/);
+    assert.throws(() => signupPayload({ name: 'Test', email: 'test@example.invalid', identity: '00001234', password, confirmPassword: password }, 'customer'), /8 and 16/);
+  }
+  assert.match(passwordError('Ab1@5678', 'different'), /match/);
 });
 
 test('role boundaries preserve Admin and Vendor restrictions', () => {

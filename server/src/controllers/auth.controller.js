@@ -10,7 +10,7 @@ const bcrypt = require("bcryptjs");
 const generateToken = require("../utils/generateToken");
 const { WALLET_PAYER_ROLES, formatTransaction } = require("../utils/walletRoles");
 const { sendOTPEmail, sendPasswordResetSuccessEmail } = require("../utils/email");
-const { parseWholeAmount, validateStudentId, validateSamagraId, validationError } = require("../../../shared/validation.mjs");
+const { parseWholeAmount, validateStudentId, validateSamagraId, validatePassword, validationError } = require("../../../shared/validation.mjs");
 
 const crypto = require("crypto");
 const transporter = require("../services/email.service");
@@ -49,6 +49,9 @@ exports.signup = async (req, res) => {
         message: "Name, email, and password are required",
       });
     }
+
+    const passwordError = validationError(validatePassword, password);
+    if (passwordError) return res.status(400).json({ success: false, message: passwordError });
 
     const identityField = requestedAccountType === "student" ? "student_id" : "samagra_id";
     const identityValue = req.body[identityField];
@@ -575,10 +578,11 @@ exports.resetPassword = async (req, res) => {
     }
 
     // Validate password length
-    if (newPassword.length < 8) {
+    const passwordError = validationError(validatePassword, newPassword);
+    if (passwordError) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters long",
+        message: passwordError,
       });
     }
 

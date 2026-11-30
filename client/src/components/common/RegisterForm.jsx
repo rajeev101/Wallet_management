@@ -3,7 +3,7 @@ import PasswordInput from "../common/PasswordInput";
 import Button from "../common/Button";
 import { useState } from "react";
 import { signupUser } from "../../api/auth";
-import { isSamagraInput, validateSamagraId, validateStudentId, validationError, SAMAGRA_ERROR } from "../../../../shared/validation.mjs";
+import { isSamagraInput, validateSamagraId, validateStudentId, validatePassword, validationError, SAMAGRA_ERROR } from "../../../../shared/validation.mjs";
 
 function RegisterForm({ setPage }) {
   const [accountType, setAccountType] = useState("");
@@ -36,6 +36,8 @@ function RegisterForm({ setPage }) {
       return;
     }
 
+    const passwordError = validationError(validatePassword, form.password);
+    if (passwordError) { setStatus(passwordError); return; }
     if (form.password !== form.confirmPassword) {
       setStatus("Password and confirm password do not match.");
       return;
@@ -122,7 +124,8 @@ function RegisterForm({ setPage }) {
           onChange={handleChange}
           autoComplete="off"
           maxLength={accountType === "customer" ? 8 : undefined}
-          pattern={accountType === "customer" ? "[A-Za-z0-9]{8}" : undefined}
+          pattern={accountType === "customer" ? "[0-9]{8}" : undefined}
+          inputMode={accountType === "customer" ? "numeric" : undefined}
           onInvalid={(event) => setStatus(validationError(accountType === "student" ? validateStudentId : validateSamagraId, event.target.value))}
         />
       )}

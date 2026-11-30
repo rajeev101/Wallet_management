@@ -1,5 +1,5 @@
 import type { Party, Period, Role, Transaction, User } from '../types';
-import { parseWholeAmount, validateSamagraId, validateStudentId } from '../../../shared/validation.mjs';
+import { parseWholeAmount, validateSamagraId, validateStudentId, validatePassword, validationError } from '../../../shared/validation.mjs';
 
 export const roles: Role[] = ['student', 'customer'];
 export const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' ');
@@ -21,7 +21,7 @@ export function signupPayload(form: { name: string; email: string; password: str
   if (!form.name.trim()) throw new Error('Full name is required.');
   if (!emailValid(form.email)) throw new Error('Enter a valid email address.');
   const identity = accountType === 'student' ? validateStudentId(form.identity) : validateSamagraId(form.identity);
-  if (!form.password) throw new Error('Password is required.');
+  validatePassword(form.password);
   if (form.password !== form.confirmPassword) throw new Error('Passwords do not match.');
   return { name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password, accountType,
     [accountType === 'student' ? 'student_id' : 'samagra_id']: identity };
@@ -41,7 +41,7 @@ export function paymentPayload(vendor: User, value: string, balance: number) {
 }
 
 export function passwordError(password: string, confirmation: string) {
-  return password.length < 8 ? 'Use at least 8 characters.' : password !== confirmation ? 'Passwords do not match.' : '';
+  return validationError(validatePassword, password) || (password !== confirmation ? 'Passwords do not match.' : '');
 }
 
 export function transactionsFor(items: Transaction[], user: User) {

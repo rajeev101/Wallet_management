@@ -188,7 +188,7 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
       name: "New Student", email: "new-student@example.test", password: fixtures.student.password, student_id: "STU00003",
     }, undefined, 201);
     assert.equal(newStudent.user.accountType, "student", "Legacy signup still defaults to Student");
-    await request("POST", "/auth/signup", { ...fixtures.customer, email: " CUSTOMER@EXAMPLE.TEST ", samagra_id: "EMAIL001" }, undefined, 400);
+    await request("POST", "/auth/signup", { ...fixtures.customer, email: " CUSTOMER@EXAMPLE.TEST ", samagra_id: "11223344" }, undefined, 400);
   });
 
   await t.test("03 wallets have independent IDs, correct owner types, and real unique owner/email indexes", async () => {
@@ -418,9 +418,12 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
       assert.equal(result.message, "Student ID is required.");
       await request("PUT", "/auth/profile", { name: student.name, student_id: identity === undefined ? null : identity }, tokens.student, 400);
     }
-    for (const identity of ["ABC123456", "ABC@1234", "ABC 1234", "ABC1234", "", null]) {
+    for (const identity of ["AB12CD34", "123456789", "123@5678", "123 5678", "1234567", "", null]) {
       await request("POST", "/auth/signup", { ...fixtures.customer, email: "invalid-customer@example.test", samagra_id: identity }, undefined, 400);
       await request("PUT", "/auth/profile", { name: customer.name, samagra_id: identity }, tokens.customer, 400);
+    }
+    for (const password of ["1234567", "12345678901234567"]) {
+      await request("POST", "/auth/signup", { ...fixtures.customer, email: "invalid-password@example.test", samagra_id: "22334455", password }, undefined, 400);
     }
     for (const amount of [undefined, null, "", 0, -100, 10.5, "10.50", "100.25", "500.99", "100abc", "1,000", "1e2", "10.0", " 10", true, [], {}, Number.MAX_SAFE_INTEGER + 1]) {
       for (const [role, user] of [["student", student], ["customer", customer]]) {
@@ -443,14 +446,14 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
     }
     await request("PUT", "/auth/profile", { name: student.name, student_id: "stu00002" }, tokens.student, 409);
     assert.deepEqual(await financialSnapshot(), before);
-    for (const [role, field, identity] of [["student", "student_id", "RACE0001"], ["customer", "samagra_id", "RACE0002"]]) {
+    for (const [role, field, identity] of [["student", "student_id", "RACE0001"], ["customer", "samagra_id", "00000002"]]) {
       const responses = await Promise.all([identity, identity.toLowerCase()].map((value, index) => fetch(`${baseUrl}/auth/signup`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Concurrent ID", email: `race-${role}-${index}@example.test`, password: fixtures.student.password, accountType: role, [field]: value }),
       })));
       assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
       assert.equal(await User.countDocuments({ accountType: role, [field]: identity }).collation({ locale: "en", strength: 2 }), 1);
     }
-    await request("PUT", "/auth/profile", { name: customer.name, samagra_id: "race0002" }, tokens.customer, 409);
+    await request("PUT", "/auth/profile", { name: customer.name, samagra_id: "00000002" }, tokens.customer, 409);
     await request("PUT", "/auth/profile", { name: student.name, student_id: ` ${fixtures.student.student_id} ` }, tokens.student);
     await request("PUT", "/auth/profile", { name: customer.name, samagra_id: fixtures.customer.samagra_id }, tokens.customer);
     await request("POST", "/auth/signup", { name: "Separate ID namespace", email: "namespace@example.test", password: fixtures.student.password, accountType: "student", student_id: fixtures.customer.samagra_id }, undefined, 201);
@@ -486,6 +489,7 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
       const oldHash = user.password;
       await request("PUT", "/auth/password", { currentPassword: "incorrect-test-password", newPassword: fixtures.changedPassword }, tokens[role], 400);
       await request("PUT", "/auth/password", { currentPassword: original.password, newPassword: "short" }, tokens[role], 400);
+      await request("PUT", "/auth/password", { currentPassword: original.password, newPassword: "12345678901234567" }, tokens[role], 400);
       assert.ok((await User.findById(user._id)).password === oldHash);
       await request("POST", "/auth/reset-password", { email: original.email, newPassword: fixtures.resetPassword }, undefined, 400);
       await request("POST", "/auth/reset-password", { email: original.email, newPassword: fixtures.resetPassword, resetToken: "unverified-test-token" }, undefined, 401);
@@ -527,6 +531,7 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
       const resetToken = await issueGrant();
       await request("POST", "/auth/reset-password", { email: fixtures.admin.email, newPassword: fixtures.resetPassword, resetToken }, undefined, 401);
       await request("POST", "/auth/reset-password", { email: original.email, newPassword: "short", resetToken }, undefined, 400);
+      await request("POST", "/auth/reset-password", { email: original.email, newPassword: "12345678901234567", resetToken }, undefined, 400);
       await request("POST", "/auth/reset-password", { email: original.email, newPassword: fixtures.resetPassword, resetToken });
       const resetUser = await User.findById(user._id);
       assert.ok(await bcrypt.compare(fixtures.resetPassword, resetUser.password));
