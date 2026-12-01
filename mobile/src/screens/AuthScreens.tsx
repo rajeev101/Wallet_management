@@ -41,21 +41,23 @@ export function LoginScreen({ navigation, route }: StackProps<'Login'>) {
 
 export function RegisterScreen({ navigation, route }: StackProps<'Register'>) {
   const [role, setRole] = useState<PayerRole>(route.params?.role || 'student');
-  const [form, setForm] = useState({ name: '', email: '', identity: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', identity: '', whatsappNumber: '', password: '', confirmPassword: '' });
   const action = useAction();
   const change = (field: keyof typeof form, value: string) => setForm(current => ({ ...current, [field]: value }));
   const submit = () => action.run(async () => {
     await api.signup(signupPayload(form, role));
     if (route.params?.adminHandoff) {
-      setForm({ name: '', email: '', identity: '', password: '', confirmPassword: '' });
+      setForm({ name: '', email: '', identity: '', whatsappNumber: '', password: '', confirmPassword: '' });
       action.setMessage('Account created successfully.');
     } else navigation.popTo('Login', { role });
   });
-  return <Screen><Brand /><Heading>Create Account</Heading>
+  return <Screen><Brand />
+    <Choice label="Account Type" value={role} onChange={value => { setRole(value); change('identity', ''); }} options={[{ label: 'Student', value: 'student' }, { label: 'Customer', value: 'customer' }]} />
+    <Heading>Create Account</Heading>
     <Field label="Full Name" value={form.name} onChangeText={value => change('name', value)} autoCapitalize="words" autoComplete="name" editable={!action.busy} />
     <Field label="Email Address" value={form.email} onChangeText={value => change('email', value)} keyboardType="email-address" autoComplete="email" editable={!action.busy} />
-    <Choice label="Account Type" value={role} onChange={value => { setRole(value); change('identity', ''); }} options={[{ label: 'Student', value: 'student' }, { label: 'Customer', value: 'customer' }]} />
     <Field key={role} label={role === 'student' ? 'Student ID' : 'Samagra ID'} value={form.identity} inputRule={role === 'student' ? 'studentId' : 'samagra'} maxLength={role === 'customer' ? 8 : undefined} onChangeText={value => change('identity', value)} editable={!action.busy} />
+    <Field label="WhatsApp Number" value={form.whatsappNumber} onChangeText={value => change('whatsappNumber', value.replace(/\D/g, '').slice(0, 10))} keyboardType="phone-pad" maxLength={10} editable={!action.busy} />
     <Field label="Password" value={form.password} onChangeText={value => change('password', value)} secureTextEntry autoComplete="new-password" editable={!action.busy} />
     <Field label="Confirm Password" value={form.confirmPassword} onChangeText={value => change('confirmPassword', value)} secureTextEntry autoComplete="new-password" editable={!action.busy} />
     <Notice message={action.error} /><Notice message={action.message} success />
