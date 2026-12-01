@@ -10,19 +10,21 @@ export const dateTime = (value?: string) => value && Number.isFinite(new Date(va
 export const userCode = (user: User) => `${({ student: 'STU', customer: 'CUS', vendor: 'VEN', admin: 'ADM' })[user.accountType]}${(user._id || user.id || '').slice(-5).toUpperCase()}`;
 export const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).map(part => part[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 export const emailValid = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+export const indianMobileValid = (whatsappNumber: string) => /^[6-9]\d{9}$/.test(whatsappNumber);
 export const validVendorId = (value: string) => /^[a-f\d]{24}$/i.test(value.trim());
 
 export function loginAllowed(requested: Role, actual: Role) {
   return roles.includes(requested) && roles.includes(actual) && requested === actual;
 }
 
-export function signupPayload(form: { name: string; email: string; password: string; confirmPassword: string; identity: string }, accountType: 'student' | 'customer') {
+export function signupPayload(form: { name: string; email: string; password: string; confirmPassword: string; identity: string; whatsappNumber: string }, accountType: 'student' | 'customer') {
   if (!form.name.trim()) throw new Error('Full name is required.');
   if (!emailValid(form.email)) throw new Error('Enter a valid email address.');
   if (!form.identity.trim()) throw new Error(`${accountType === 'student' ? 'Student' : 'Samagra'} ID is required.`);
+  if (!indianMobileValid(form.whatsappNumber)) throw new Error('Enter a valid 10-digit WhatsApp Number starting with 6–9.');
   if (!form.password) throw new Error('Password is required.');
   if (form.password !== form.confirmPassword) throw new Error('Passwords do not match.');
-  return { name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password, accountType,
+  return { name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password, whatsappNumber: form.whatsappNumber, accountType,
     [accountType === 'student' ? 'student_id' : 'samagra_id']: form.identity.trim() };
 }
 

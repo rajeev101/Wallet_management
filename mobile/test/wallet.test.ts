@@ -39,7 +39,8 @@ test('camera permission failure does not prevent requesting foreground location'
 });
 
 test('signup preserves distinct Student/Customer identity fields', () => {
-  const form = { name: ' Test ', email: 'TEST@example.invalid ', password: 'password', confirmPassword: 'password', identity: ' ID1 ' };
+  const form = { name: ' Test ', email: 'TEST@example.invalid ', password: 'password', confirmPassword: 'password', identity: ' ID1 ', whatsappNumber: '9876543210' };
+  assert.equal(signupPayload(form, 'student').whatsappNumber, '9876543210');
   assert.equal(signupPayload(form, 'student').student_id, 'ID1');
   assert.equal(signupPayload(form, 'customer').samagra_id, 'ID1');
   assert.throws(() => signupPayload({ ...form, identity: '' }, 'customer'), /Samagra/);
