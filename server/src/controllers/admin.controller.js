@@ -6,6 +6,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const { WALLET_PAYER_ROLES, formatTransaction } = require("../utils/walletRoles");
 const onboarding = require("../services/vendorOnboarding.service");
+const { parseWholeAmount, validateStudentId, validationError } = require("../../../shared/validation.mjs");
 
 const getSearchFilter = (search) => {
   if (!search) {
@@ -280,14 +281,15 @@ exports.addMoney = async (req, res) => {
   try {
     const { amount, description } = req.body;
     const studentId = req.body.studentId || req.body.customerId;
-    const parsedAmount = Number(amount);
+    const amountError = validationError(parseWholeAmount, amount);
 
-    if (!studentId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    if (!studentId || amountError) {
       return res.status(400).json({
         success: false,
-        message: "Valid studentId and amount are required",
+        message: amountError || "Account ID is required",
       });
     }
+    const parsedAmount = parseWholeAmount(amount);
 
     const student = await User.findOne({ _id: studentId, accountType: req.body.customerId ? "customer" : "student" });
     if (!student) {
@@ -295,6 +297,11 @@ exports.addMoney = async (req, res) => {
         success: false,
         message: req.body.customerId ? "Customer not found" : "Student not found",
       });
+    }
+
+    if (student.accountType === "student") {
+      const error = validationError(validateStudentId, student.student_id);
+      if (error) return res.status(400).json({ success: false, message: error });
     }
 
     let wallet = await Wallet.findOne({ owner: studentId });
@@ -307,6 +314,7 @@ exports.addMoney = async (req, res) => {
       });
     }
 
+    if (wallet.balance > Number.MAX_SAFE_INTEGER - parsedAmount) return res.status(400).json({ success: false, message: "Amount exceeds the supported wallet balance." });
     wallet.balance += parsedAmount;
     await wallet.save();
 
@@ -359,11 +367,11 @@ exports.getTransactions = async (req, res) => {
     let dbQuery = Transaction.find(queryObj)
       .populate({
         path: "fromWallet",
-        populate: { path: "owner", select: "name email accountType" },
+        populate: { path: "owner", select: "name email accountType student_id samagra_id" },
       })
       .populate({
         path: "toWallet",
-        populate: { path: "owner", select: "name email accountType" },
+        populate: { path: "owner", select: "name email accountType student_id samagra_id" },
       })
       .populate("createdBy", "name email accountType")
       .sort({ createdAt: -1 });
@@ -393,7 +401,7 @@ exports.getAdminWalletRequests = async (req, res) => {
     const requests = await Transaction.find({ type: "wallet_topup" })
       .populate({
         path: "toWallet",
-        populate: { path: "owner", select: "name email accountType" },
+        populate: { path: "owner", select: "name email accountType student_id samagra_id" },
       })
       .sort({ createdAt: -1 });
 
@@ -443,6 +451,8 @@ exports.updateWalletRequestStatus = async (req, res) => {
     }
 
     if (status === "approved") {
+      const amountError = validationError(parseWholeAmount, transaction.amount);
+      if (amountError) return res.status(400).json({ success: false, message: amountError });
       const wallet = await Wallet.findOne({ _id: transaction.toWallet });
       if (!wallet) {
         return res.status(404).json({
@@ -451,6 +461,13 @@ exports.updateWalletRequestStatus = async (req, res) => {
         });
       }
 
+      const owner = await User.findById(wallet.owner).select("accountType student_id");
+      if (!owner) return res.status(404).json({ success: false, message: "Account not found" });
+      if (owner.accountType === "student") {
+        const error = validationError(validateStudentId, owner.student_id);
+        if (error) return res.status(400).json({ success: false, message: error });
+      }
+      if (wallet.balance > Number.MAX_SAFE_INTEGER - transaction.amount) return res.status(400).json({ success: false, message: "Amount exceeds the supported wallet balance." });
       wallet.balance += transaction.amount;
       await wallet.save();
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { currentMonth, filterTransactions, ledgerBalances, loginAllowed, mergeUnique, paymentPayload, positiveAmount, roles, signupPayload, summarize, transactionsFor, validVendorId } from '../src/utils/wallet';
+import { CommonActions, DrawerActions, DrawerRouter, StackActions, StackRouter } from '@react-navigation/routers';
+import { currentMonth, filterTransactions, ledgerBalances, loginAllowed, mergeUnique, passwordError, paymentPayload, positiveAmount, roles, signupPayload, summarize, transactionsFor, validVendorId } from '../src/utils/wallet';
 import { ApiError, HttpClient } from '../src/services/http';
 import { createIdentityStore, type InstallationIdentity } from '../src/services/installationIdentity';
 import { WalletApi } from '../src/services/walletApi';
@@ -10,6 +11,39 @@ import type { Transaction, User } from '../src/types';
 const payer: User = { _id: '111111111111111111111111', name: 'Test Student', email: 'test@example.invalid', accountType: 'student' };
 const vendor: User = { _id: '222222222222222222222222', name: 'Test Vendor', email: 'vendor@example.invalid', accountType: 'vendor' };
 const transaction = (overrides: Partial<Transaction> = {}): Transaction => ({ _id: 'tx1', amount: 25, type: 'payment', status: 'completed', createdAt: '2026-11-17T10:00:00Z', student: payer, vendor, ...overrides });
+
+test('drawer Back closes the menu before leaving the authenticated wallet', () => {
+  const router = DrawerRouter({ initialRouteName: 'WalletScreens' });
+  const options = { routeNames: ['WalletScreens'], routeParamList: { WalletScreens: undefined }, routeGetIdList: {} };
+  const initial = router.getInitialState(options);
+  const opened = router.getStateForAction(initial, DrawerActions.openDrawer(), options)!;
+  assert.ok(opened.stale === false);
+  assert.ok(opened.history.some(entry => entry.type === 'drawer' && entry.status === 'open'));
+  assert.deepEqual(router.getStateForAction(opened, DrawerActions.openDrawer(), options), opened);
+  assert.deepEqual(router.getStateForAction(opened, CommonActions.goBack(), options), initial);
+  assert.deepEqual(router.getStateForAction(opened, DrawerActions.closeDrawer(), options), initial);
+  assert.equal(initial.routes.length, 1);
+});
+
+test('drawer wallet navigation returns from detail screens without duplicate stacks', () => {
+  for (const role of roles) {
+    assert.equal(loginAllowed(role, role), true);
+    const router = StackRouter({ initialRouteName: 'Wallet' });
+    const options = { routeNames: ['Wallet', 'Notifications', 'TransactionDetail'], routeParamList: {}, routeGetIdList: {} };
+    const initial = router.getInitialState(options);
+    assert.ok(initial.routes[0]);
+    const detail = router.getStateForAction(initial, StackActions.push('TransactionDetail', { transaction: transaction() }), options)!;
+    assert.ok(detail.stale === false);
+    for (const screen of ['Home', 'AddMoney', 'Scan', 'Transactions', 'Profile']) {
+      const returned: NonNullable<ReturnType<typeof router.getStateForAction>> = router.getStateForAction(detail, CommonActions.navigate('Wallet', { screen }, { pop: true }), options)!;
+      assert.ok(returned.stale === false);
+      assert.equal(returned.routes.length, 1);
+      assert.ok(returned.routes[0]);
+      assert.equal(returned.routes[0].key, initial.routes[0].key);
+      assert.deepEqual(returned.routes[0].params, { screen });
+    }
+  }
+});
 
 test('startup permissions request camera then location without repeating saved choices', async () => {
   const calls: string[] = [];
@@ -42,9 +76,27 @@ test('signup preserves distinct Student/Customer identity fields', () => {
   const form = { name: ' Test ', email: 'TEST@example.invalid ', password: 'password', confirmPassword: 'password', identity: ' ID1 ', whatsappNumber: '9876543210' };
   assert.equal(signupPayload(form, 'student').whatsappNumber, '9876543210');
   assert.equal(signupPayload(form, 'student').student_id, 'ID1');
-  assert.equal(signupPayload(form, 'customer').samagra_id, 'ID1');
+  for (const identity of ['87654321', '12345678', '00000000', '00001234']) {
+    const payload = signupPayload({ ...form, identity }, 'customer');
+    assert.equal(payload.samagra_id, identity);
+    assert.equal(payload.student_id, undefined);
+  }
+  for (const identity of ['ABC12345', 'AB12CD34', '1234567', '123456789', '123@5678', '123 5678', 'ID1', '']) assert.throws(() => signupPayload({ ...form, identity }, 'customer'), /Samagra ID/);
+  for (const identity of ['', '   ']) assert.throws(() => signupPayload({ ...form, identity }, 'student'), /Student ID is required\./);
   assert.throws(() => signupPayload({ ...form, identity: '' }, 'customer'), /Samagra/);
   assert.throws(() => signupPayload({ ...form, confirmPassword: 'different' }, 'student'), /match/);
+});
+
+test('new passwords accept 8-16 characters including letters, digits and symbols without alteration', () => {
+  for (const password of ['abcdefgh', '12345678', '@#$%&*!?', 'Ab1@5678', 'Ab1@567890123456', ' Ab1@567']) {
+    assert.equal(passwordError(password, password), '');
+    assert.equal(signupPayload({ name: 'Test', email: 'test@example.invalid', identity: '00001234', password, confirmPassword: password }, 'customer').password, password);
+  }
+  for (const password of ['', '1234567', '12345678901234567']) {
+    assert.match(passwordError(password, password), /8 and 16/);
+    assert.throws(() => signupPayload({ name: 'Test', email: 'test@example.invalid', identity: '00001234', password, confirmPassword: password }, 'customer'), /8 and 16/);
+  }
+  assert.match(passwordError('Ab1@5678', 'different'), /match/);
 });
 
 test('role boundaries preserve Admin and Vendor restrictions', () => {
@@ -64,12 +116,14 @@ test('role boundaries preserve Admin and Vendor restrictions', () => {
   assert.equal(loginAllowed('customer', 'admin'), false);
 });
 
-test('payment validates ObjectIds, precision, positive amount and balance', () => {
+test('payment accepts only positive whole-number amounts and sufficient balance', () => {
   assert.equal(validVendorId(vendor._id), true);
-  for (const value of ['0', '-1', 'Infinity', '1e3', '1.001', '']) assert.throws(() => positiveAmount(value));
+  for (const value of ['0', '-1', 'Infinity', '1e3', '1.001', '', '10.50', '100.25', '100abc', '10.0', '1,000', '+10', ' 10', '9007199254740992']) assert.throws(() => positiveAmount(value));
   assert.throws(() => positiveAmount('1.5', true));
   assert.throws(() => paymentPayload(vendor, '26', 25), /Insufficient/);
-  assert.equal(paymentPayload(vendor, '12.50', 25).amount, 12.5);
+  assert.equal(paymentPayload(vendor, '12', 25).amount, 12);
+  assert.throws(() => paymentPayload(vendor, '12.50', 25), /whole-number/);
+  for (const value of ['10', '100', '5000']) assert.equal(positiveAmount(value), Number(value));
 });
 
 test('period filtering uses raw ISO dates and combines status/type/ID filters', () => {

@@ -1,3 +1,4 @@
+import { validateStudentId } from '../../../shared/validation.mjs';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useIsFocused, usePreventRemove } from '@react-navigation/native';
@@ -48,6 +49,7 @@ export function ScanPayScreen() {
   const pay = () => action.run(async () => {
     if (!vendor) return;
     const profile = await auth.refreshProfile();
+    if (profile.accountType === 'student') validateStudentId(profile.student_id);
     const payload = paymentPayload(vendor, amount, profile.walletBalance || 0);
     try { await api.pay(payload); }
     catch (failure) {
@@ -70,7 +72,7 @@ export function ScanPayScreen() {
   return <Screen>
     {success ? <View style={styles.empty}><Icon name="check-circle" color={colors.green} size={64} /><Heading>Payment completed successfully!</Heading><Button label="Done" icon="check" onPress={reset} /></View> : vendor ? <>
       <Heading>Enter Amount</Heading><Detail label="Paying to" value={vendor.name} /><Detail label="Email / Contact" value={vendor.email} /><Detail label="Vendor ID" value={vendor._id} />
-      <Field label="Payment Amount (INR)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" editable={!action.busy && !uncertain} /><Detail label="Your Balance" value={money(auth.user?.walletBalance)} />
+      <Field label="Payment Amount (INR)" value={amount} inputRule="wholeAmount" onChangeText={setAmount} keyboardType="number-pad" editable={!action.busy && !uncertain} /><Detail label="Your Balance" value={money(auth.user?.walletBalance)} />
       <Notice message={action.error} />{action.busy && <Loading text="Processing Payment..." />}
       {!uncertain && <Button label="Confirm & Pay" icon="check-circle" busy={action.busy} onPress={pay} />}
       <Button label={uncertain ? 'Return to Scanner' : 'Cancel'} tone="secondary" disabled={action.busy} onPress={reset} />

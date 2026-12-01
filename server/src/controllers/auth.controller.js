@@ -10,10 +10,12 @@ const bcrypt = require("bcryptjs");
 const generateToken = require("../utils/generateToken");
 const { WALLET_PAYER_ROLES, formatTransaction } = require("../utils/walletRoles");
 const { sendOTPEmail, sendPasswordResetSuccessEmail } = require("../utils/email");
+const { parseWholeAmount, validateStudentId, validateSamagraId, validatePassword, validationError } = require("../../../shared/validation.mjs");
 
 const crypto = require("crypto");
 const transporter = require("../services/email.service");
 exports.changePassword = require("./password.controller").changePassword;
+const identityConflict = (error) => error.code === 11000 ? error.keyPattern?.student_id ? "Student ID is already in use." : error.keyPattern?.samagra_id ? "Samagra ID is already in use." : "" : "";
 
 const notifyAdmins = async ({ type, text }) => {
   const admins = await User.find({ accountType: "admin" }).select("_id");
@@ -48,14 +50,21 @@ exports.signup = async (req, res) => {
       });
     }
 
+    const passwordError = validationError(validatePassword, password);
+    if (passwordError) return res.status(400).json({ success: false, message: passwordError });
+
     const identityField = requestedAccountType === "student" ? "student_id" : "samagra_id";
     const identityValue = req.body[identityField];
-    if (typeof identityValue !== "string" || !identityValue.trim()) {
+    const identityError = validationError(requestedAccountType === "student" ? validateStudentId : validateSamagraId, identityValue);
+    if (identityError) {
       return res.status(400).json({
         success: false,
-        message: requestedAccountType === "student" ? "Student ID is required" : "Samagra ID is required",
+        message: identityError,
       });
     }
+
+    const duplicateIdentity = await User.findOne({ accountType: requestedAccountType, [identityField]: identityValue.trim() }).collation({ locale: "en", strength: 2 });
+    if (duplicateIdentity) return res.status(409).json({ success: false, message: requestedAccountType === "student" ? "Student ID is already in use." : "Samagra ID is already in use." });
 
     const existingUser = await User.findOne({
       email: email.toLowerCase().trim(),
@@ -112,6 +121,8 @@ exports.signup = async (req, res) => {
     });
 
   } catch (error) {
+    const conflict = identityConflict(error);
+    if (conflict) return res.status(409).json({ success: false, message: conflict });
     res.status(500).json({
       success: false,
       message: error.message,
@@ -270,7 +281,7 @@ exports.updateProfile = async (req, res) => {
       });
     }
 
-    const currentUser = await User.findById(userId).select("email phone accountType");
+    const currentUser = await User.findById(userId).select("email phone accountType student_id samagra_id");
 
     if (!currentUser) {
       return res.status(404).json({
@@ -285,6 +296,17 @@ exports.updateProfile = async (req, res) => {
     const profileUpdates = {
       name: name.trim(),
     };
+
+    if (WALLET_PAYER_ROLES.includes(currentUser.accountType)) {
+      const field = currentUser.accountType === "student" ? "student_id" : "samagra_id";
+      const validator = currentUser.accountType === "student" ? validateStudentId : validateSamagraId;
+      const identity = req.body[field] === undefined ? currentUser[field] : req.body[field];
+      const error = validationError(validator, identity);
+      if (error) return res.status(400).json({ success: false, message: error });
+      const duplicateIdentity = await User.findOne({ accountType: currentUser.accountType, [field]: validator(identity), _id: { $ne: userId } }).collation({ locale: "en", strength: 2 });
+      if (duplicateIdentity) return res.status(409).json({ success: false, message: currentUser.accountType === "student" ? "Student ID is already in use." : "Samagra ID is already in use." });
+      profileUpdates[field] = validator(identity);
+    }
 
     if (["student", "customer", "vendor"].includes(currentUser.accountType)) {
       if (
@@ -372,6 +394,8 @@ exports.updateProfile = async (req, res) => {
     });
 
   } catch (error) {
+    const conflict = identityConflict(error);
+    if (conflict) return res.status(409).json({ success: false, message: conflict });
     res.status(500).json({
       success: false,
       message: error.message,
@@ -555,10 +579,11 @@ exports.resetPassword = async (req, res) => {
     }
 
     // Validate password length
-    if (newPassword.length < 8) {
+    const passwordError = validationError(validatePassword, newPassword);
+    if (passwordError) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters long",
+        message: passwordError,
       });
     }
 
@@ -606,7 +631,7 @@ exports.createWalletRequest = async (req, res) => {
   try {
     const userId = req.user?.userId;
     const { amount } = req.body;
-    const parsedAmount = Number(amount);
+    const amountError = validationError(parseWholeAmount, amount);
 
     if (!WALLET_PAYER_ROLES.includes(req.user?.accountType)) {
       return res.status(403).json({ success: false, message: "Only students and customers may request wallet funds" });
@@ -619,11 +644,19 @@ exports.createWalletRequest = async (req, res) => {
       });
     }
 
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    if (amountError) {
       return res.status(400).json({
         success: false,
-        message: "Valid amount is required",
+        message: amountError,
       });
+    }
+
+    const parsedAmount = parseWholeAmount(amount);
+    const requester = await User.findById(userId).select("name accountType student_id");
+    if (!requester) return res.status(404).json({ success: false, message: "Account not found" });
+    if (requester.accountType === "student") {
+      const error = validationError(validateStudentId, requester.student_id);
+      if (error) return res.status(400).json({ success: false, message: error });
     }
 
     let wallet = await Wallet.findOne({ owner: userId });
@@ -645,10 +678,7 @@ exports.createWalletRequest = async (req, res) => {
     });
 
     await notifyTransaction(userId, transaction, "requested");
-    const [requester, admins] = await Promise.all([
-      User.findById(userId).select("name"),
-      User.find({ accountType: "admin" }).select("_id"),
-    ]);
+    const admins = await User.find({ accountType: "admin" }).select("_id");
 
     if (admins.length) {
       await Notification.insertMany(
@@ -703,7 +733,7 @@ exports.getStudentWalletRequests = async (req, res) => {
     })
       .populate({
         path: "toWallet",
-        populate: { path: "owner", select: "name email accountType" }
+        populate: { path: "owner", select: "name email accountType student_id samagra_id" }
       })
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -731,7 +761,7 @@ exports.makePayment = async (req, res) => {
   try {
     const studentId = req.user?.userId;
     const { vendorId, amount } = req.body;
-    const parsedAmount = Number(amount);
+    const amountError = validationError(parseWholeAmount, amount);
 
     if (!studentId) {
       return res.status(401).json({
@@ -740,12 +770,13 @@ exports.makePayment = async (req, res) => {
       });
     }
 
-    if (!vendorId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    if (!vendorId || amountError) {
       return res.status(400).json({
         success: false,
-        message: "Vendor ID and valid positive amount are required",
+        message: amountError || "Vendor ID is required",
       });
     }
+    const parsedAmount = parseWholeAmount(amount);
 
     // Find student
     const student = await User.findById(studentId);
@@ -758,6 +789,11 @@ exports.makePayment = async (req, res) => {
 
     if (!WALLET_PAYER_ROLES.includes(student.accountType)) {
       return res.status(403).json({ success: false, message: "Only students and customers can pay vendors" });
+    }
+
+    if (student.accountType === "student") {
+      const error = validationError(validateStudentId, student.student_id);
+      if (error) return res.status(400).json({ success: false, message: error });
     }
 
     // Find the payer's independently owned wallet.
@@ -818,7 +854,7 @@ exports.makePayment = async (req, res) => {
     let transaction;
     let credited = false;
     try {
-      const recipientWallet = await Wallet.findByIdAndUpdate(vendorWallet._id,
+      const recipientWallet = await Wallet.findOneAndUpdate({ _id: vendorWallet._id, balance: { $lte: Number.MAX_SAFE_INTEGER - parsedAmount } },
         { $inc: { balance: parsedAmount } }, { returnDocument: "after" });
       if (!recipientWallet) throw new Error("Vendor wallet no longer exists");
       credited = true;
@@ -892,11 +928,11 @@ exports.getMyTransactions = async (req, res) => {
     })
       .populate({
         path: "fromWallet",
-        populate: { path: "owner", select: "name email accountType" }
+        populate: { path: "owner", select: "name email accountType student_id samagra_id" }
       })
       .populate({
         path: "toWallet",
-        populate: { path: "owner", select: "name email accountType" }
+        populate: { path: "owner", select: "name email accountType student_id samagra_id" }
       })
       .sort({ createdAt: -1 });
 

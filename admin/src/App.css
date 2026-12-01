@@ -3840,12 +3840,22 @@
   height: 20px;
 }
 
-.notification-button span {
+.notification-button .notification-unread-count {
   position: absolute;
-  right: 8px;
-  top: 6px;
-  width: 8px;
-  height: 8px;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  width: auto;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
   border-radius: 999px;
   background: #ef4444;
 }

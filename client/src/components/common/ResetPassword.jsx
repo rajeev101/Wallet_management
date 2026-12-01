@@ -2,6 +2,7 @@ import { useState } from "react";
 import PasswordInput from "./PasswordInput";
 import Button from "./Button";
 import { resetPassword } from "../../api/auth";
+import { validatePassword, validationError } from "../../../../shared/validation.mjs";
 
 function ResetPassword({ setPage, email }) {
   const [form, setForm] = useState({
@@ -28,8 +29,9 @@ function ResetPassword({ setPage, email }) {
       return;
     }
 
-    if (form.newPassword.length < 8) {
-      setStatus("Password must be at least 8 characters long");
+    const passwordError = validationError(validatePassword, form.newPassword);
+    if (passwordError) {
+      setStatus(passwordError);
       return;
     }
 

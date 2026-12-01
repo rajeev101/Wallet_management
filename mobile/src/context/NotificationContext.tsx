@@ -6,11 +6,13 @@ import type { Notification } from '../types';
 import { useAuth } from './AuthContext';
 import { Notifications, registerPushDevice, setPushPreference, setPushRecipient, unregisterPushDevice } from '../services/push';
 
-interface NotificationValue { notifications: Notification[]; error: string; refresh: () => Promise<void>; clear: () => Promise<void>; pushEnabled: boolean; pushBusy: boolean; pushError: string; togglePush: (enabled: boolean) => Promise<void> }
+interface NotificationValue { notifications: Notification[]; unreadCount: number; error: string; refresh: () => Promise<void>; markRead: (ids: string[]) => Promise<void>; clear: () => Promise<void>; pushEnabled: boolean; pushBusy: boolean; pushError: string; togglePush: (enabled: boolean) => Promise<void> }
 const NotificationContext = createContext<NotificationValue | null>(null);
 export function NotificationProvider({ children, onOpenNotifications }: PropsWithChildren<{ onOpenNotifications: () => void }>) {
   const { user, refreshProfile } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const pendingReads = useRef(new Set<string>());
   const [error, setError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -24,10 +26,22 @@ export function NotificationProvider({ children, onOpenNotifications }: PropsWit
     const requestId = ++generation.current;
     try {
       const data = await api.notifications();
-      if (requestId === generation.current) { setNotifications(data.notifications || []); setError(''); }
+      if (requestId === generation.current) { setNotifications(data.notifications || []); setUnreadCount(data.unreadCount ?? (data.notifications || []).filter(item => item.isRead !== true).length); setError(''); }
     } catch (failure) { if (requestId === generation.current) setError(failure instanceof Error ? failure.message : 'Notifications are unavailable.'); }
   };
-  const clear = async () => { generation.current += 1; await api.clearNotifications(); setNotifications([]); setError(''); };
+  const markRead = async (ids: string[]) => {
+    const unreadIds = ids.filter(id => !pendingReads.current.has(id) && notifications.some(item => item._id === id && item.isRead !== true));
+    if (!unreadIds.length) return;
+    unreadIds.forEach(id => pendingReads.current.add(id));
+    generation.current += 1;
+    try {
+      await api.markNotificationsRead(unreadIds);
+      generation.current += 1;
+      await refresh();
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not mark notifications read.'); }
+    finally { unreadIds.forEach(id => pendingReads.current.delete(id)); }
+  };
+  const clear = async () => { generation.current += 1; await api.clearNotifications(); generation.current += 1; setNotifications([]); setUnreadCount(0); setError(''); };
   const syncPush = async (requestPermission = false) => {
     if (!user || !api.http.token || syncing.current || AppState.currentState !== 'active') return;
     syncing.current = true;
@@ -75,6 +89,6 @@ export function NotificationProvider({ children, onOpenNotifications }: PropsWit
     return () => { active.current = false; setPushRecipient(null); received.remove(); response.remove(); token.remove(); foreground.remove(); };
   }, [user?._id]);
   useForegroundPoll(refresh, 5000);
-  return <NotificationContext.Provider value={{ notifications, error, refresh, clear, pushEnabled, pushBusy, pushError, togglePush }}>{children}</NotificationContext.Provider>;
+  return <NotificationContext.Provider value={{ notifications, unreadCount, error, refresh, markRead, clear, pushEnabled, pushBusy, pushError, togglePush }}>{children}</NotificationContext.Provider>;
 }
 export function useNotifications() { const context = useContext(NotificationContext); if (!context) throw new Error('NotificationProvider is required.'); return context; }

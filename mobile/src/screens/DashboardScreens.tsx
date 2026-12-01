@@ -8,8 +8,10 @@ import branding from '../../../shared/branding.json';
 import { TransactionRow } from '../components/TransactionRow';
 import { VendorQr } from '../components/VendorQr';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { useResource } from '../hooks/useResource';
 import { useRootNavigation, type StackProps } from '../navigation/types';
+import { MenuButton } from '../navigation/WalletDrawer';
 import { api } from '../services/api';
 import { colors, fonts, styles } from '../styles/theme';
 import { currentMonth, money, summarize, todayTransactions, transactionsFor } from '../utils/wallet';
@@ -19,7 +21,7 @@ const ds = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 6, minHeight: 56, backgroundColor: colors.primaryDark, borderBottomLeftRadius: 4, borderBottomRightRadius: 4, overflow: 'hidden' },
   avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, avatarHead: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary, marginTop: 2 }, avatarBody: { width: 18, height: 10, borderTopLeftRadius: 10, borderTopRightRadius: 10, backgroundColor: colors.primary, marginTop: 2 },
   greeting: { flex: 1, minWidth: 0, gap: 1 }, greetingTitle: { color: colors.white, fontFamily: fonts.bold, fontSize: 13, lineHeight: 21 }, greetingSubtitle: { color: colors.background, fontSize: 10, lineHeight: 16 },
-  headerAction: { width: 38, height: 44, alignItems: 'center', justifyContent: 'center' }, notificationDot: { position: 'absolute', top: 8, right: 5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#ff5264' },
+  headerAction: { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, notificationBadge: { position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: colors.red },
   walletCard: { minHeight: 158, borderRadius: 8, padding: 20, overflow: 'hidden', backgroundColor: colors.pale, borderWidth: 1, borderColor: colors.line, justifyContent: 'flex-start', elevation: 3, shadowColor: colors.primaryDark, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   walletHeading: { flexDirection: 'row', alignItems: 'center', gap: 13 }, walletTitle: { color: colors.primaryDark, fontSize: 21, fontFamily: fonts.bold }, balanceLabel: { marginTop: 12, color: colors.primaryDark, fontFamily: fonts.medium, fontSize: 16 }, balance: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 43, lineHeight: 50 },
   actionRow: { flexDirection: 'row', gap: 12 }, actionCell: { flex: 1, minWidth: 0 }, actionButton: { minHeight: 56, borderRadius: 8, backgroundColor: colors.pale, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 }, actionLabel: { color: colors.primary, fontFamily: fonts.bold, fontSize: 14, flexShrink: 1 },
@@ -38,6 +40,7 @@ function ShoppingIllustration() {
 
 export function WalletHomeScreen() {
   const { user, refreshProfile } = useAuth();
+  const { unreadCount } = useNotifications();
   const insets = useSafeAreaInsets();
   const navigation = useRootNavigation();
   const resource = useResource(async () => { const [, data] = await Promise.all([refreshProfile(), api.transactions()]); return data.transactions || []; });
@@ -45,10 +48,11 @@ export function WalletHomeScreen() {
   const summary = summarize(currentMonth(items));
   return <Screen scroll={false} backgroundColor={colors.white}>
     <View style={[ds.header, { paddingTop: 6 + insets.top }]}>
-      <BrandImage width={48} />
+      <MenuButton light />
+      <BrandImage width={40} />
       <Pressable accessibilityRole="button" accessibilityLabel="Profile" onPress={() => navigation.navigate('Wallet', { screen: 'Profile' })} style={ds.avatar}>{user?.profilePicture ? <Image accessibilityLabel={`${user.name} profile photo`} source={{ uri: user.profilePicture }} style={{ width: 44, height: 44, borderRadius: 22 }} /> : <><View style={ds.avatarHead} /><View style={ds.avatarBody} /></>}</Pressable>
       <View style={ds.greeting}><Txt numberOfLines={1} style={ds.greetingTitle}>Hello, {user!.name} 👋</Txt><Txt style={ds.greetingSubtitle}>{branding.name}</Txt></View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => navigation.navigate('Notifications')} style={ds.headerAction}><Icon name="bell" size={23} color={colors.white} /><View style={ds.notificationDot} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'} onPress={() => navigation.navigate('Notifications')} style={ds.headerAction}><Icon name="bell" size={23} color={colors.white} />{unreadCount > 0 && <View style={ds.notificationBadge}><Txt style={{ color: colors.white, fontSize: 10, lineHeight: 14 }}>{unreadCount}</Txt></View>}</Pressable>
     </View>
     <ScrollView style={{ backgroundColor: colors.white }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, ds.content]} refreshControl={<RefreshControl refreshing={resource.loading} onRefresh={resource.reload} tintColor={colors.primary} />}>
     <View style={ds.walletCard}>

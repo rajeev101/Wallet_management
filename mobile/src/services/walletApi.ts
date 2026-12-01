@@ -11,7 +11,7 @@ export class WalletApi {
   verifyOtp = (email: string, otp: string) => this.http.request<Result & { resetToken: string }>('/auth/verify-otp', 'POST', { email, otp }, false);
   resetPassword = (email: string, newPassword: string, resetToken: string) => this.http.request<Result>('/auth/reset-password', 'POST', { email, newPassword, resetToken }, false);
   profile = () => this.http.request<ProfileResult>('/auth/profile');
-  updateProfile = (payload: { name: string; profilePicture: string; email?: string; phone?: string }) => this.http.request<ProfileResult>('/auth/profile', 'PUT', payload);
+  updateProfile = (payload: { name: string; profilePicture: string; email?: string; phone?: string; student_id?: string; samagra_id?: string }) => this.http.request<ProfileResult>('/auth/profile', 'PUT', payload);
   changePassword = (currentPassword: string, newPassword: string) => this.http.request<Result>('/auth/password', 'PUT', { currentPassword, newPassword });
   requestFunds = (amount: number) => this.http.request<Result>('/auth/wallet/request', 'POST', { amount });
   walletRequests = (page = 1, limit = 5) => this.http.request<RequestResult>(`/auth/wallet/requests?page=${page}&limit=${limit}`);
@@ -19,7 +19,8 @@ export class WalletApi {
   transactions = () => this.http.request<TransactionResult>('/auth/transactions');
   vendors = () => this.http.request<Result & { vendors: User[] }>('/auth/vendors');
   vendor = (id: string) => this.http.request<Result & { vendor: User }>(`/auth/vendors/${encodeURIComponent(id)}`);
-  notifications = () => this.http.request<Result & { notifications: Notification[] }>('/auth/notifications');
+  notifications = () => this.http.request<Result & { notifications: Notification[]; unreadCount?: number }>('/auth/notifications');
+  markNotificationsRead = (ids: string[]) => this.http.request<Result & { unreadCount: number }>('/auth/notifications/read', 'PUT', { ids });
   clearNotifications = () => this.http.request<Result>('/auth/notifications', 'DELETE');
   registerPushDevice = (token: string, platform: 'android' | 'ios') => this.http.request<Result>('/auth/push/devices', 'POST', { token, platform });
   unregisterPushDevice = (token: string) => this.http.request<Result>('/auth/push/devices', 'DELETE', { token });

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Icon } from "./StudentIcon";
-import { clearNotifications, getNotifications, logoutSession } from "../api/auth";
+import { clearNotifications, getNotifications, markNotificationsRead, logoutSession } from "../api/auth";
+import { createNotificationInbox } from "../../../shared/notificationInbox";
 
 function StudentHeader({
   title,
@@ -13,6 +14,8 @@ function StudentHeader({
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const inboxRef = useRef(null);
 
   const notifRef = useRef(null);
   const profileRef = useRef(null);
@@ -37,18 +40,16 @@ function StudentHeader({
     const token = sessionStorage.getItem("cpacToken");
     if (!token) return undefined;
 
-    const loadNotifications = async () => {
-      try {
-        const data = await getNotifications(token);
-        setNotifications(data.notifications || []);
-      } catch (error) {
-        console.error("Failed to load notifications:", error);
-      }
-    };
-
-    loadNotifications();
-    const interval = window.setInterval(loadNotifications, 5000);
-    return () => window.clearInterval(interval);
+    const inbox = createNotificationInbox({
+      container: notifRef.current,
+      load: () => getNotifications(token),
+      markRead: ids => markNotificationsRead(token, ids),
+      clear: () => clearNotifications(token),
+      onChange: data => { setNotifications(data.notifications); setUnreadCount(data.unreadCount); },
+      onError: error => console.error("Failed to update notifications:", error),
+    });
+    inboxRef.current = inbox;
+    return () => inbox.stop();
   }, []);
 
   const handleClearNotif = async () => {
@@ -56,8 +57,7 @@ function StudentHeader({
     if (!token) return;
 
     try {
-      await clearNotifications(token);
-      setNotifications([]);
+      await inboxRef.current?.clear();
     } catch (error) {
       console.error("Failed to clear notifications:", error);
     }
@@ -120,14 +120,14 @@ function StudentHeader({
         <button
           className={`notification-button${isNotifOpen ? " active" : ""}`}
           type="button"
-          aria-label="Notifications"
+          aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
           onClick={() => {
             setIsNotifOpen(!isNotifOpen);
             setIsProfileOpen(false);
           }}
         >
           <Icon type="bell" />
-          {notifications.length > 0 && <span />}
+          {unreadCount > 0 && <span className="notification-unread-count">{unreadCount}</span>}
         </button>
 
         {isNotifOpen && (
@@ -143,7 +143,7 @@ function StudentHeader({
             <div className="notification-list">
               {notifications.length > 0 ? (
                 notifications.map((notif) => (
-                  <div key={notif._id} className="notification-item">
+                  <div key={notif._id} className="notification-item" data-notification-id={notif.isRead !== true ? notif._id : undefined}>
                     <p>{notif.text}</p>
                     <span className="notif-time">{new Date(notif.createdAt).toLocaleString()}</span>
                   </div>

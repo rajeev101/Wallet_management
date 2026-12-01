@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node test/auth.middleware.test.js && node test/vendor-login.test.js && node test/vendor-count.test.js",
+    "test:integration": "node --test test/wallet-roles.integration.test.js",
     "test:devices": "node --test test/device-binding.test.js"
   },
   "keywords": [],

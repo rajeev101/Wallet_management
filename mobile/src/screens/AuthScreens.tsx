@@ -56,7 +56,7 @@ export function RegisterScreen({ navigation, route }: StackProps<'Register'>) {
     <Heading>Create Account</Heading>
     <Field label="Full Name" value={form.name} onChangeText={value => change('name', value)} autoCapitalize="words" autoComplete="name" editable={!action.busy} />
     <Field label="Email Address" value={form.email} onChangeText={value => change('email', value)} keyboardType="email-address" autoComplete="email" editable={!action.busy} />
-    <Field label={role === 'student' ? 'Student ID' : 'Samagra ID'} value={form.identity} onChangeText={value => change('identity', value)} editable={!action.busy} />
+    <Field key={role} label={role === 'student' ? 'Student ID' : 'Samagra ID'} value={form.identity} inputRule={role === 'student' ? 'studentId' : 'samagra'} maxLength={role === 'customer' ? 8 : undefined} onChangeText={value => change('identity', value)} editable={!action.busy} />
     <Field label="WhatsApp Number" value={form.whatsappNumber} onChangeText={value => change('whatsappNumber', value.replace(/\D/g, '').slice(0, 10))} keyboardType="phone-pad" maxLength={10} editable={!action.busy} />
     <Field label="Password" value={form.password} onChangeText={value => change('password', value)} secureTextEntry autoComplete="new-password" editable={!action.busy} />
     <Field label="Confirm Password" value={form.confirmPassword} onChangeText={value => change('confirmPassword', value)} secureTextEntry autoComplete="new-password" editable={!action.busy} />

@@ -1522,12 +1522,23 @@
   height: 1.33333rem;
 }
 
-.notification-button span {
+.notification-button .notification-unread-count,
+.vendor-notification .notification-unread-count {
   position: absolute;
-  right: 0.533333rem;
-  top: 0.4rem;
-  width: 0.533333rem;
-  height: 0.533333rem;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  width: auto;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
   border-radius: 66.6rem;
   background: #ef4444;
 }

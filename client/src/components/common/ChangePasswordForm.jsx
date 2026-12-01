@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { changePassword } from "../../api/auth";
 import PasswordInput from "./PasswordInput";
+import { validatePassword, validationError } from "../../../../shared/validation.mjs";
 
 export default function ChangePasswordForm() {
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -9,8 +10,9 @@ export default function ChangePasswordForm() {
   const handleChange = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   const submit = async (event) => {
     event.preventDefault();
-    if (form.newPassword.length < 8 || form.newPassword !== form.confirmPassword) {
-      setMessage("Use at least 8 characters and matching new passwords.");
+    const passwordError = validationError(validatePassword, form.newPassword);
+    if (passwordError || form.newPassword !== form.confirmPassword) {
+      setMessage(passwordError || "New passwords do not match.");
       return;
     }
     setBusy(true);

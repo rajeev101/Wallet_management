@@ -47,6 +47,7 @@ export interface Notification {
   text: string;
   type: string;
   createdAt: string;
+  isRead?: boolean;
 }
 export interface AdminStats {
   totalStudents: number;

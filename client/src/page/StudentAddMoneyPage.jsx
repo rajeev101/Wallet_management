@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./StudentIcon";
 import StudentHeader from "./StudentHeader";
 import { createWalletRequest, getWalletRequests } from "../api/auth";
+import { parseWholeAmount, isWholeAmountInput, validateStudentId, validationError, AMOUNT_ERROR } from "../../../shared/validation.mjs";
 
 const formatDate = (dateString) => {
   try {
@@ -166,17 +167,23 @@ function StudentAddMoneyPage({ student, onLogout, refreshProfile }) {
     return undefined;
   }, [requests.length, historyLoading, loadingMore, historyError, hasMoreRequests]);
 
-  const sanitizeTopUpAmount = (value) => value.replace(/\D/g, "").slice(0, 10);
+  const changeTopUpAmount = (value) => {
+    if (!isWholeAmountInput(value) || value.length > 10) { setErrorMessage(AMOUNT_ERROR); return; }
+    setTopUpAmount(value);
+    setErrorMessage(value ? validationError(parseWholeAmount, value) : "");
+  };
 
   const handleSubmit = async () => {
     setSuccessMessage("");
     setErrorMessage("");
 
-    const parsedAmount = Number(topUpAmount);
-    if (!/^\d{1,10}$/.test(topUpAmount) || Number.isNaN(parsedAmount) || parsedAmount <= 0) {
-      setErrorMessage("Please enter a valid amount greater than 0");
+    const amountError = validationError(parseWholeAmount, topUpAmount);
+    const identityError = student?.accountType === "student" ? validationError(validateStudentId, student.student_id) : "";
+    if (amountError || identityError) {
+      setErrorMessage(amountError || identityError);
       return;
     }
+    const parsedAmount = parseWholeAmount(topUpAmount);
 
     try {
       setLoading(true);
@@ -211,27 +218,22 @@ function StudentAddMoneyPage({ student, onLogout, refreshProfile }) {
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
+              maxLength={10}
               placeholder="0"
               value={topUpAmount}
-              onChange={(event) => setTopUpAmount(sanitizeTopUpAmount(event.target.value))}
+              onChange={(event) => changeTopUpAmount(event.target.value)}
               onPaste={(event) => {
                 const pastedValue = event.clipboardData.getData("text") || "";
-                const sanitizedPaste = sanitizeTopUpAmount(pastedValue);
-
-                if (!/^\d*$/.test(pastedValue) || sanitizedPaste.length !== pastedValue.replace(/\D/g, "").length) {
+                if (!isWholeAmountInput(pastedValue) || pastedValue.length > 10) {
                   event.preventDefault();
-                }
-
-                if (pastedValue && /^\d*$/.test(pastedValue)) {
-                  const nextValue = sanitizeTopUpAmount(`${topUpAmount}${pastedValue}`);
-                  event.preventDefault();
-                  setTopUpAmount(nextValue);
+                  setErrorMessage(AMOUNT_ERROR);
                 }
               }}
               onKeyDown={(event) => {
                 const invalidKeys = ["e", "E", "+", "-", ".", ","]; 
                 if (invalidKeys.includes(event.key) || (event.key === " " && !event.ctrlKey && !event.metaKey)) {
                   event.preventDefault();
+                  setErrorMessage(AMOUNT_ERROR);
                 }
               }}
               disabled={loading}

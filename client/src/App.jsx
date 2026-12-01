@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 import LoginPage from "./page/LoginPage";
-import RegisterPage from "./page/RegisterPage";
+import MobileAppPage from "./page/MobileAppPage";
 import ForgotPasswordPage from "./page/ForgotPasswordPage";
 import VerifyOTPPage from "./page/VerifyOTPPage";
 import ResetPasswordPage from "./page/ResetPasswordPage";
-import StudentDashboardPage from "./page/StudentDashboardPage";
 import VendorDashboardPage from "./page/VendorDashboardPage";
 import { getProfile } from "./api/auth";
 
@@ -28,12 +27,11 @@ const pathPages = Object.entries(pagePaths).reduce((acc, [page, path]) => {
 }, {});
 
 const getDashboardPage = (accountType) => {
-  if (accountType === "customer") return "customer-dashboard";
   if (accountType === "vendor") {
     return "vendor-dashboard";
   }
 
-  return accountType === "student" ? "dashboard" : "login";
+  return "login";
 };
 const dashboardPages = ["dashboard", "customer-dashboard", "vendor-dashboard"];
 const getLoginPage = (dashboardPage) => dashboardPage === "vendor-dashboard" ? "vendor-login" : dashboardPage === "customer-dashboard" ? "customer-login" : "login";
@@ -78,9 +76,12 @@ function App() {
     if (!token || authStatus === "authenticated") {
       return () => { active = false; };
     }
-    getProfile(token).then(({ user }) => {
+    const profileRequest = ["student", "customer"].includes(sessionStorage.getItem("cpacUserType"))
+      ? Promise.reject(new Error("Use the mobile app"))
+      : getProfile(token);
+    profileRequest.then(({ user }) => {
       if (!active) return;
-      if (!user || !["student", "customer", "vendor"].includes(user.accountType)) throw new Error("Invalid account");
+      if (!user || user.accountType !== "vendor") throw new Error("Invalid browser account");
       sessionStorage.setItem("cpacUserType", user.accountType);
       sessionStorage.setItem("cpacUser", JSON.stringify(user));
       setAuthUser(user);
@@ -163,18 +164,23 @@ function App() {
 
   const token = sessionStorage.getItem("cpacToken");
 
+  if (["login", "customer-login", "register", "dashboard", "customer-dashboard"].includes(page) ||
+      (["forgot", "verify-otp", "reset"].includes(page) && sessionStorage.getItem("cpacRecoveryRole") !== "vendor")) {
+    return <MobileAppPage setPage={navigate} />;
+  }
+
   if (token && authStatus === "loading") {
     return <div role="status" aria-live="polite">Loading your account…</div>;
   }
 
   if (dashboardPages.includes(page) && (!token || authStatus !== "authenticated")) {
-    return <LoginPage setPage={navigate} accountType={page === "vendor-dashboard" ? "vendor" : page === "customer-dashboard" ? "customer" : undefined} />;
+    return <LoginPage setPage={navigate} accountType="vendor" />;
   }
 
   if ((page === "dashboard" && authUser?.accountType !== "student") ||
       (page === "customer-dashboard" && authUser?.accountType !== "customer") ||
       (page === "vendor-dashboard" && authUser?.accountType !== "vendor")) {
-    return <LoginPage setPage={navigate} />;
+    return <MobileAppPage setPage={navigate} />;
   }
 
   const recoveryNavigate = (nextPage) => {
@@ -186,9 +192,8 @@ function App() {
     case "vendor-login":
       return <LoginPage key="vendor-login" setPage={navigate} accountType="vendor" />;
     case "customer-login":
-      return <LoginPage key="customer-login" setPage={navigate} accountType="customer" />;
     case "register":
-      return <RegisterPage setPage={navigate} />;
+      return <MobileAppPage setPage={navigate} />;
 
     case "forgot":
       return <ForgotPasswordPage setPage={recoveryNavigate} setForgotPasswordEmail={setForgotPasswordEmail} />;
@@ -200,15 +205,14 @@ function App() {
       return <ResetPasswordPage setPage={recoveryNavigate} forgotPasswordEmail={forgotPasswordEmail} />;
 
     case "dashboard":
-      return <StudentDashboardPage setPage={navigate} />;
     case "customer-dashboard":
-      return <StudentDashboardPage key="customer-dashboard" setPage={navigate} role="customer" />;
+      return <MobileAppPage setPage={navigate} />;
 
     case "vendor-dashboard":
       return <VendorDashboardPage setPage={navigate} />;
 
     default:
-      return <LoginPage setPage={navigate} />;
+      return <MobileAppPage setPage={navigate} />;
   }
 }
 

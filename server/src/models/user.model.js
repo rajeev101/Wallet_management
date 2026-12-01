@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { validateSamagraId, validationError, SAMAGRA_ERROR } = require("../../../shared/validation.mjs");
 
 const deviceBindingSchema = new mongoose.Schema({
   id: { type: String, required: true },
@@ -45,16 +46,21 @@ const userSchema = new mongoose.Schema(
       default: "student",
     },
 
-    // Required for new signups by the controller, optional for legacy accounts.
-    // Strings preserve leading zeros and alphanumeric Student IDs.
     student_id: {
       type: String,
       trim: true,
+      required: [function () { return this.accountType === "student" && (this.isNew || this.isModified("student_id") || this.isModified("accountType")); }, "Student ID is required."],
     },
 
     samagra_id: {
       type: String,
       trim: true,
+      required: [function () { return this.accountType === "customer" && (this.isNew || this.isModified("samagra_id") || this.isModified("accountType")); }, "Samagra ID is required."],
+      validate: { validator: function (value) {
+        if (this instanceof mongoose.Document && !this.isNew && !this.isModified("samagra_id")) return true;
+        if (value == null && this.accountType !== "customer") return true;
+        return !validationError(validateSamagraId, value);
+      }, message: SAMAGRA_ERROR },
     },
 
     vendorStatus: {
@@ -104,6 +110,8 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ accountType: 1, "deviceBinding.id": 1 });
+userSchema.index({ student_id: 1 }, { name: "unique_student_id", unique: true, collation: { locale: "en", strength: 2 }, partialFilterExpression: { accountType: "student", student_id: { $type: "string", $gt: "" } } });
+userSchema.index({ samagra_id: 1 }, { name: "unique_samagra_id", unique: true, collation: { locale: "en", strength: 2 }, partialFilterExpression: { accountType: "customer", samagra_id: { $type: "string", $gt: "" } } });
 userSchema.set("toObject", { transform: (document, result) => {
   delete result.deviceBinding;
   delete result.deviceResetHistory;

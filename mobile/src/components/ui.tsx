@@ -5,6 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { colors, fonts, styles } from '../styles/theme';
 import { initials, titleCase } from '../utils/wallet';
 import branding from '../../../shared/branding.json';
+import { AMOUNT_ERROR, SAMAGRA_ERROR, isSamagraInput, isWholeAmountInput, parseWholeAmount, validateSamagraId, validateStudentId, validationError } from '../../../shared/validation.mjs';
 
 export type IconName = React.ComponentProps<typeof Feather>['name'];
 export const Icon = ({ name, size = 20, color = colors.primary }: { name: IconName; size?: number; color?: string }) => <Feather name={name} size={size} color={color} />;
@@ -29,19 +30,27 @@ export function Button({ label, onPress, icon, busy, disabled, tone = 'primary' 
 
 export function IconButton({ icon, label, onPress, disabled, badge }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; badge?: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={badge ? `${label}, ${badge} notifications` : label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
-    <Icon name={icon} />{badge ? <View style={local.badge}><Txt style={{ color: colors.white, fontSize: 9, lineHeight: 13 }}>{badge > 99 ? '99+' : badge}</Txt></View> : null}
+    <Icon name={icon} />{badge && badge > 0 ? <View style={local.badge}><Txt style={{ color: colors.white, fontSize: 9, lineHeight: 13 }}>{badge}</Txt></View> : null}
   </Pressable>;
 }
 
-export function Field({ label, secureTextEntry, error, ...props }: TextInputProps & { label: string; error?: string }) {
+export function Field({ label, secureTextEntry, error, inputRule, ...props }: TextInputProps & { label: string; error?: string; inputRule?: 'wholeAmount' | 'samagra' | 'studentId' }) {
   const [visible, setVisible] = useState(false);
+  const [inputError, setInputError] = useState('');
+  const handleChange = (value: string) => {
+    if (inputRule === 'wholeAmount' && !isWholeAmountInput(value)) { setInputError(AMOUNT_ERROR); return; }
+    if (inputRule === 'samagra' && !isSamagraInput(value)) { setInputError(SAMAGRA_ERROR); return; }
+    setInputError(inputRule ? validationError(inputRule === 'wholeAmount' ? parseWholeAmount : inputRule === 'samagra' ? validateSamagraId : validateStudentId, value) : '');
+    props.onChangeText?.(value);
+  };
+  const fieldError = error || inputError;
   return <View style={{ gap: 7 }}>
     <Txt style={styles.strong}>{label}</Txt>
-    <View style={[local.inputRow, props.editable === false && { backgroundColor: '#eceff4' }, error && { borderColor: colors.red }]}>
-      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.muted} autoCapitalize={props.autoCapitalize || 'none'} secureTextEntry={secureTextEntry && !visible} style={[local.input, props.style]} />
+    <View style={[local.inputRow, props.editable === false && { backgroundColor: '#eceff4' }, fieldError && { borderColor: colors.red }]}>
+      <TextInput {...props} onChangeText={handleChange} accessibilityLabel={label} placeholderTextColor={colors.muted} autoCapitalize={props.autoCapitalize || 'none'} secureTextEntry={secureTextEntry && !visible} style={[local.input, props.style]} />
       {secureTextEntry && <IconButton icon={visible ? 'eye-off' : 'eye'} label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} onPress={() => setVisible(!visible)} />}
     </View>
-    {error && <Notice message={error} />}
+    {fieldError && <Notice message={fieldError} />}
   </View>;
 }
 
@@ -91,5 +100,5 @@ const local = StyleSheet.create({
   button: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.white, overflow: 'hidden' },
   input: { flex: 1, minHeight: 50, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.regular, fontSize: 15, color: colors.ink },
-  badge: { position: 'absolute', top: 0, right: 0, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.red },
+  badge: { position: 'absolute', top: 0, right: 0, minWidth: 16, height: 16, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.red },
 });

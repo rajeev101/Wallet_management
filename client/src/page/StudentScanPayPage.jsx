@@ -3,6 +3,7 @@ import { Icon } from "./StudentIcon";
 import StudentHeader from "./StudentHeader";
 import { getVendorById, makePayment } from "../api/auth";
 import { Html5Qrcode } from "html5-qrcode";
+import { parseWholeAmount, isWholeAmountInput, validateStudentId, validationError, AMOUNT_ERROR } from "../../../shared/validation.mjs";
 
 function StudentScanPayPage({ student, refreshProfile, onLogout }) {
   const [qrScanned, setQrScanned] = useState(false);
@@ -200,11 +201,13 @@ function StudentScanPayPage({ student, refreshProfile, onLogout }) {
       return;
     }
 
-    const amount = Number(paymentAmount);
-    if (Number.isNaN(amount) || amount <= 0) {
-      setStatus("Please enter a valid positive amount.");
+    const amountError = validationError(parseWholeAmount, paymentAmount);
+    const identityError = student?.accountType === "student" ? validationError(validateStudentId, student.student_id) : "";
+    if (amountError || identityError) {
+      setStatus(amountError || identityError);
       return;
     }
+    const amount = parseWholeAmount(paymentAmount);
 
     if (amount > (student?.walletBalance || 0)) {
       setStatus("Insufficient wallet balance.");
@@ -383,12 +386,16 @@ function StudentScanPayPage({ student, refreshProfile, onLogout }) {
                 <span>₹</span>
                 <input
                   id="paymentAmount"
-                  min="0"
-                  step="0.01"
-                  type="number"
-                  placeholder="0.00"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="0"
                   value={paymentAmount}
-                  onChange={(event) => setPaymentAmount(event.target.value)}
+                  onChange={(event) => {
+                    if (!isWholeAmountInput(event.target.value)) { setStatus(AMOUNT_ERROR); return; }
+                    setPaymentAmount(event.target.value);
+                    setStatus(event.target.value ? validationError(parseWholeAmount, event.target.value) : "");
+                  }}
                   disabled={isSubmitting}
                 />
               </div>
