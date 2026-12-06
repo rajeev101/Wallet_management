@@ -40,6 +40,10 @@ export const getAdminStudents = (search = "") =>
 export const getAdminCustomers = (search = "") =>
   request(`/admin/customers${search ? `?search=${encodeURIComponent(search)}` : ""}`);
 
+export const createAdminCustomer = (payload) => request("/admin/customers", payload, { method: "POST" });
+
+export const deleteAdminCustomer = (id) => request(`/admin/customers/${encodeURIComponent(id)}`, undefined, { method: "DELETE" });
+
 export const getAdminVendors = (search = "") =>
   request(`/admin/vendors${search ? `?search=${encodeURIComponent(search)}` : ""}`);
 
