@@ -4,6 +4,8 @@ import {
   getAdminStats,
   getAdminStudents,
   getAdminCustomers,
+  createAdminCustomer,
+  deleteAdminCustomer,
   getAdminTransactions,
   getAdminVendors,
   deactivateVendor,
@@ -330,6 +332,7 @@ function AdminDashboardPage({ setPage }) {
   const [customers, setCustomers] = useState([]);
   const [vendors, setVendors] = useState([]);
   const [isCreatingVendor, setIsCreatingVendor] = useState(false);
+  const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState({ text: "", view: "" });
@@ -481,6 +484,18 @@ function AdminDashboardPage({ setPage }) {
   }, [loadAdminData, search]);
 
   useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === "visible") loadAdminData(search, false);
+    };
+    window.addEventListener("focus", refreshOnReturn);
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    return () => {
+      window.removeEventListener("focus", refreshOnReturn);
+      document.removeEventListener("visibilitychange", refreshOnReturn);
+    };
+  }, [loadAdminData, search]);
+
+  useEffect(() => {
     const loadProfile = async () => {
       const token = sessionStorage.getItem("cpacToken");
 
@@ -591,6 +606,35 @@ function AdminDashboardPage({ setPage }) {
       await loadAdminData(search);
     } catch (statusError) {
       showError(statusError.message);
+    }
+  };
+
+  const handleCreateCustomer = async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    clearAlerts();
+    try {
+      await createAdminCustomer({
+        name: form.get("name"), email: form.get("email"), phone: form.get("phone"),
+        samagra_id: form.get("samagra_id"), password: form.get("password"),
+      });
+      setIsCreatingCustomer(false);
+      showMessage("Customer created successfully.");
+      await loadAdminData(search, false);
+    } catch (createError) {
+      showError(createError.message);
+    }
+  };
+
+  const handleDeleteCustomer = async (customer) => {
+    if (!window.confirm(`Remove ${customer.name}? Customers with a balance or transaction history cannot be removed.`)) return;
+    clearAlerts();
+    try {
+      await deleteAdminCustomer(customer._id);
+      showMessage("Customer removed successfully.");
+      await loadAdminData(search, false);
+    } catch (deleteError) {
+      showError(deleteError.message);
     }
   };
 
@@ -705,6 +749,16 @@ function AdminDashboardPage({ setPage }) {
       trend: "12% vs last month",
       icon: "students",
       tone: "blue",
+    },
+    {
+      type: "customers",
+      label: "Total Customers",
+      value: formatNumber(stats?.totalCustomers ?? customers.length),
+      trend: stats?.customersLastMonth
+        ? `${Number(stats.customerMonthlyTrend || 0) >= 0 ? "+" : ""}${formatNumber(stats.customerMonthlyTrend || 0)}% vs last month`
+        : `${formatNumber(stats?.customersThisMonth || 0)} new this month`,
+      icon: "students",
+      tone: "cyan",
     },
     {
       type: "vendors",
@@ -859,6 +913,12 @@ function AdminDashboardPage({ setPage }) {
     pushDashboardHistory({ dashboardModal: type, selectedDashboardItem: null });
     setSelectedDashboardItem(null);
     setDashboardModal(type);
+  };
+
+  const openCustomerDetails = (customer) => {
+    pushDashboardHistory({ dashboardModal: "customers", selectedDashboardItem: customer });
+    setDashboardModal("customers");
+    setSelectedDashboardItem(customer);
   };
 
   const navigateToView = (view) => {
@@ -1060,6 +1120,25 @@ function AdminDashboardPage({ setPage }) {
         {error.text && error.view === activeView && <p className="admin-alert error">{error.text}</p>}
         {message.text && message.view === activeView && <p className="admin-alert success">{message.text}</p>}
 
+        {isCreatingCustomer && (
+          <div className="dashboard-modal-backdrop" role="presentation" onMouseDown={() => setIsCreatingCustomer(false)}>
+            <section className="dashboard-details-modal customer-create-modal" role="dialog" aria-modal="true" aria-labelledby="customer-create-title" onMouseDown={(event) => event.stopPropagation()}>
+              <header className="dashboard-modal-header">
+                <div><h2 id="customer-create-title">Add Customer</h2><p>Create a customer wallet account</p></div>
+                <button className="dashboard-modal-close" type="button" aria-label="Close" onClick={() => setIsCreatingCustomer(false)}>×</button>
+              </header>
+              <form className="customer-create-form" onSubmit={handleCreateCustomer}>
+                <label>Name<input name="name" required autoComplete="name" /></label>
+                <label>Email<input name="email" type="email" required autoComplete="email" /></label>
+                <label>Phone<input name="phone" type="tel" autoComplete="tel" /></label>
+                <label>Samagra ID<input name="samagra_id" inputMode="numeric" pattern="[0-9]{8}" minLength={8} maxLength={8} required /></label>
+                <label>Password<input name="password" type="password" minLength={8} maxLength={16} required autoComplete="new-password" /></label>
+                <button className="student-add-button" type="submit">Create Customer</button>
+              </form>
+            </section>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="admin-loading">Loading admin data...</div>
         ) : (
@@ -1154,7 +1233,7 @@ function AdminDashboardPage({ setPage }) {
                   <button
                     className="student-add-button"
                     type="button"
-                    onClick={() => showMessage(`${payerLabel}s can be added from their separate signup flow.`)}
+                    onClick={() => isCustomerView ? setIsCreatingCustomer(true) : showMessage("Students can be added from their separate signup flow.")}
                   >
                     <span>+</span>
                     Add {payerLabel}
@@ -1196,18 +1275,13 @@ function AdminDashboardPage({ setPage }) {
                               </td>
                               <td>{student.phone || "-"}</td>
                               <td className="student-balance">{`₹${Number(student.walletBalance || 0).toFixed(2)}`}</td>
+                              <td><span className="student-active-pill">Active</span></td>
                               <td>
-                                <span className="student-active-pill">Active</span>
-                              </td>
-                              <td>
-                                <button
-                                  className="student-money-button"
-                                  type="button"
-                                  onClick={() => navigateToView("wallet")}
-                                >
+                                <button className="student-money-button" type="button" onClick={() => isCustomerView ? openCustomerDetails(student) : navigateToView("wallet")}>
                                   <span>₹</span>
-                                  Add Money
+                                  {isCustomerView ? "Details" : "Add Money"}
                                 </button>
+                                {isCustomerView && <button className="customer-remove-button" type="button" onClick={() => handleDeleteCustomer(student)}>Remove</button>}
                               </td>
                             </tr>
                           );
@@ -1573,7 +1647,7 @@ function AdminDashboardPage({ setPage }) {
         {dashboardModal && (
           <DashboardDetailsModal
             type={dashboardModal}
-            students={dashboardModal === "wallet" ? [...students, ...customers] : students}
+            students={dashboardModal === "wallet" ? [...students, ...customers] : dashboardModal === "customers" ? customers : students}
             vendors={vendors}
             transactions={transactions}
             selectedItem={selectedDashboardItem}
@@ -1615,6 +1689,7 @@ function DashboardDetailsModal({
 
   const title = {
     students: "All Students",
+    customers: "All Customers",
     vendors: "All Vendors",
     transactions: "All Transactions",
     wallet: "Student & Customer Wallet Balances",
@@ -1626,9 +1701,9 @@ function DashboardDetailsModal({
   const isStudentTransactionView = Boolean(studentTransactionTarget);
   const isVendorTransactionView = Boolean(vendorTransactionTarget);
   const detailTitle = type === "vendors" ? "Vendor Details" : selectedItem?.accountType === "customer" ? "Customer Details" : "Student Details";
-  const isPeopleList = type === "students" || type === "vendors" || type === "wallet";
+  const isPeopleList = type === "students" || type === "customers" || type === "vendors" || type === "wallet";
   const people = type === "vendors" ? vendors : students;
-  const canSearchPeople = type === "students" || type === "vendors";
+  const canSearchPeople = type === "students" || type === "customers" || type === "vendors";
   const visiblePeople =
     canSearchPeople && peopleSearchTerm.trim()
       ? people.filter((person) =>
@@ -1681,7 +1756,7 @@ function DashboardDetailsModal({
               <p>
                 {type === "transactions"
                   ? `${transactions.length} transaction${transactions.length === 1 ? "" : "s"}`
-                  : `${people.length} ${type === "vendors" ? "vendor" : type === "wallet" ? "account holder" : "student"}${people.length === 1 ? "" : "s"}`}
+                  : `${people.length} ${type === "vendors" ? "vendor" : type === "wallet" ? "account holder" : type === "customers" ? "customer" : "student"}${people.length === 1 ? "" : "s"}`}
               </p>
             )}
           </div>
@@ -1692,7 +1767,11 @@ function DashboardDetailsModal({
 
         <div className="dashboard-modal-body">
           {isStudentTransactionView ? (
-            <StudentTransactionPanel student={studentTransactionTarget} transactions={studentTransactions} />
+            studentTransactionTarget?.accountType === "customer" ? (
+              <CustomerTransactionPanel customer={studentTransactionTarget} transactions={studentTransactions} />
+            ) : (
+              <StudentTransactionPanel student={studentTransactionTarget} transactions={studentTransactions} />
+            )
           ) : isVendorTransactionView ? (
             <VendorReceivedTransactionsPage vendor={vendorTransactionTarget} transactions={vendorTransactions} />
           ) : selectedItem ? (
@@ -1813,7 +1892,8 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [sortOrder, setSortOrder] = useState("newest");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
   const receivedTransactions = [...transactions].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
@@ -1833,24 +1913,23 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
     const matchesSearch = !searchTerm.trim() || transactionId.toLowerCase().includes(searchTerm.trim().toLowerCase());
     const matchesStatus = statusFilter === "all" || status === statusFilter;
     const matchesType = typeFilter === "all" || transactionType === typeFilter;
+    const transactionDate = transaction.createdAt ? new Date(transaction.createdAt) : null;
+    const matchesStartDate = !startDate || (transactionDate && !Number.isNaN(transactionDate.getTime()) && transactionDate >= new Date(`${startDate}T00:00:00`));
+    const endExclusive = endDate ? new Date(`${endDate}T00:00:00`) : null;
+    if (endExclusive) endExclusive.setDate(endExclusive.getDate() + 1);
+    const matchesEndDate = !endDate || (transactionDate && !Number.isNaN(transactionDate.getTime()) && transactionDate < endExclusive);
 
-    return matchesSearch && matchesStatus && matchesType;
-  });
-
-  const sortedTransactions = [...filteredTransactions].sort((left, right) => {
-    const leftTime = new Date(left.createdAt).getTime();
-    const rightTime = new Date(right.createdAt).getTime();
-    return sortOrder === "oldest" ? leftTime - rightTime : rightTime - leftTime;
+    return matchesSearch && matchesStatus && matchesType && matchesStartDate && matchesEndDate;
   });
 
   const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(sortedTransactions.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
   const visiblePage = Math.min(currentPage, totalPages);
-  const pageTransactions = sortedTransactions.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
+  const pageTransactions = filteredTransactions.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter, typeFilter, sortOrder]);
+  }, [searchTerm, statusFilter, typeFilter, startDate, endDate]);
 
   const getReceivedTransactionRow = (transaction) => {
     const createdAt = transaction.createdAt ? new Date(transaction.createdAt) : null;
@@ -1875,7 +1954,7 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
       "Date & Time",
       "Payment Status",
     ];
-    const rows = sortedTransactions.map((transaction) => {
+    const rows = filteredTransactions.map((transaction) => {
       const row = getReceivedTransactionRow(transaction);
       return [
         row.id,
@@ -2025,12 +2104,20 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
     </div>
   );
 }
+function CustomerTransactionPanel({ customer, transactions }) {
+  return <PersonTransactionPanel person={customer} transactions={transactions} roleLabel="Customer" />;
+}
+
 function StudentTransactionPanel({ student, transactions }) {
-  const roleLabel = student?.accountType === "customer" ? "Customer" : "Student";
+  return <PersonTransactionPanel person={student} transactions={transactions} roleLabel="Student" />;
+}
+
+function PersonTransactionPanel({ person, transactions, roleLabel }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [sortOrder, setSortOrder] = useState("newest");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -2038,7 +2125,7 @@ function StudentTransactionPanel({ student, transactions }) {
     setIsLoading(true);
     const timer = window.setTimeout(() => setIsLoading(false), 0);
     return () => window.clearTimeout(timer);
-  }, [student, transactions]);
+  }, [person, transactions]);
 
   const studentTransactions = [...transactions].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
   const chronologicalTransactions = [...studentTransactions].sort((left, right) => new Date(left.createdAt) - new Date(right.createdAt));
@@ -2110,24 +2197,25 @@ function StudentTransactionPanel({ student, transactions }) {
     const matchesSearch = !searchTerm.trim() || transactionId.toLowerCase().includes(searchTerm.trim().toLowerCase());
     const matchesStatus = statusFilter === "all" || status === statusFilter;
     const matchesType = typeFilter === "all" || transactionType === typeFilter;
+    const transactionDate = transaction.createdAt ? new Date(transaction.createdAt) : null;
+    const hasValidTransactionDate = transactionDate && !Number.isNaN(transactionDate.getTime());
+    const startBoundary = startDate ? new Date(`${startDate}T00:00:00`) : null;
+    const endBoundary = endDate ? new Date(`${endDate}T00:00:00`) : null;
+    if (endBoundary) endBoundary.setDate(endBoundary.getDate() + 1);
+    const matchesStartDate = !startBoundary || (hasValidTransactionDate && transactionDate >= startBoundary);
+    const matchesEndDate = !endBoundary || (hasValidTransactionDate && transactionDate < endBoundary);
 
-    return matchesSearch && matchesStatus && matchesType;
-  });
-
-  const sortedTransactions = [...filteredTransactions].sort((left, right) => {
-    const leftTime = new Date(left.createdAt).getTime();
-    const rightTime = new Date(right.createdAt).getTime();
-    return sortOrder === "oldest" ? leftTime - rightTime : rightTime - leftTime;
+    return matchesSearch && matchesStatus && matchesType && matchesStartDate && matchesEndDate;
   });
 
   const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(sortedTransactions.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
   const visiblePage = Math.min(currentPage, totalPages);
-  const pageTransactions = sortedTransactions.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
+  const pageTransactions = filteredTransactions.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter, typeFilter, sortOrder]);
+  }, [searchTerm, statusFilter, typeFilter, startDate, endDate]);
 
   const getTransactionRow = (transaction) => {
     const createdAt = transaction.createdAt ? new Date(transaction.createdAt) : null;
@@ -2148,7 +2236,7 @@ function StudentTransactionPanel({ student, transactions }) {
       totalBalance: formatMoney(balances.totalBalance),
       transactionType,
       vendorName: getTransactionPartyName(transaction.vendor || transaction.toWallet?.owner),
-      studentName: getTransactionPartyName(transaction.accountHolder || transaction.student || transaction.fromWallet?.owner || transaction.toWallet?.owner),
+      studentName: getTransactionPartyName(transaction.accountHolder || transaction.student || transaction.customer || transaction.fromWallet?.owner || transaction.toWallet?.owner),
       paymentStatus: transaction.status || "completed",
     };
   };
@@ -2166,7 +2254,7 @@ function StudentTransactionPanel({ student, transactions }) {
       `${roleLabel} Name`,
       "Payment Status",
     ];
-    const rows = sortedTransactions.map((transaction) => {
+    const rows = filteredTransactions.map((transaction) => {
       const row = getTransactionRow(transaction);
       return [
         row.id,
@@ -2186,8 +2274,8 @@ function StudentTransactionPanel({ student, transactions }) {
   };
 
   const getExportFileBaseName = () => {
-    const studentName = sanitizeFileNamePart(student?.name);
-    return `${roleLabel}_Transactions_${studentName}_${getDateStamp()}`;
+    const personName = sanitizeFileNamePart(person?.name);
+    return `${roleLabel}_Transactions_${personName}_${getDateStamp()}`;
   };
 
   const handleExportTransactions = () => {
@@ -2260,15 +2348,38 @@ function StudentTransactionPanel({ student, transactions }) {
         </div>
 
         <div className="dashboard-student-transactions-field">
-          <label htmlFor="student-transaction-sort">Sort by Date</label>
-          <select id="student-transaction-sort" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
+          <label htmlFor="student-transaction-start-date">From Date</label>
+          <input
+            id="student-transaction-start-date"
+            type="date"
+            value={startDate}
+            max={endDate || undefined}
+            onChange={(event) => setStartDate(event.target.value)}
+          />
         </div>
+
+        <div className="dashboard-student-transactions-field">
+          <label htmlFor="student-transaction-end-date">To Date</label>
+          <input
+            id="student-transaction-end-date"
+            type="date"
+            value={endDate}
+            min={startDate || undefined}
+            onChange={(event) => setEndDate(event.target.value)}
+          />
+        </div>
+
+        {(startDate || endDate) && (
+          <div className="dashboard-student-transactions-field">
+            <span className="dashboard-student-transactions-field-label" aria-hidden="true">&nbsp;</span>
+            <button type="button" className="dashboard-student-transactions-clear" onClick={() => { setStartDate(""); setEndDate(""); }}>
+              Clear dates
+            </button>
+          </div>
+        )}
       </section>
 
-      {sortedTransactions.length === 0 ? (
+      {filteredTransactions.length === 0 ? (
         <p className="dashboard-modal-empty">No transactions match the selected filters.</p>
       ) : (
         <>
@@ -2317,7 +2428,7 @@ function StudentTransactionPanel({ student, transactions }) {
 
           <div className="dashboard-student-transactions-pagination">
             <span>
-              Showing {pageTransactions.length} of {sortedTransactions.length} transactions
+              Showing {pageTransactions.length} of {filteredTransactions.length} transactions
             </span>
             <div>
               <button
