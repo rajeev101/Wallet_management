@@ -5,6 +5,8 @@ const {
   getDashboardStats,
   getStudents,
   getCustomers,
+  createCustomer,
+  deleteCustomer,
   createVendor,
   getTransactions,
   getVendors,
@@ -23,6 +25,8 @@ router.use(authMiddleware.verifyToken, authMiddleware.verifyAdmin);
 router.get("/stats", getDashboardStats);
 router.get("/students", getStudents);
 router.get("/customers", getCustomers);
+router.post("/customers", createCustomer);
+router.delete("/customers/:id", deleteCustomer);
 router.get("/vendors", getVendors);
 router.post("/vendors", createVendor);
 // Explicit activation names plus legacy approval routes for compatibility.

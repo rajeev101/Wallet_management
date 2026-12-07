@@ -6,7 +6,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const { WALLET_PAYER_ROLES, formatTransaction } = require("../utils/walletRoles");
 const onboarding = require("../services/vendorOnboarding.service");
-const { parseWholeAmount, validateStudentId, validationError } = require("../../../shared/validation.mjs");
+const { parseWholeAmount, validateStudentId, validateSamagraId, validatePassword, validationError } = require("../../../shared/validation.mjs");
 
 const getSearchFilter = (search) => {
   if (!search) {
@@ -26,7 +26,12 @@ const getSearchFilter = (search) => {
 
 exports.getDashboardStats = async (req, res) => {
   try {
-    const [totalStudents, totalVendors, totalTransactions, transactionSummary, walletSummary, totalCustomers] =
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const previousMonthStart = new Date(monthStart);
+    previousMonthStart.setMonth(previousMonthStart.getMonth() - 1);
+    const [totalStudents, totalVendors, totalTransactions, transactionSummary, walletSummary, totalCustomers, customersThisMonth, customersLastMonth] =
       await Promise.all([
         User.countDocuments({ accountType: "student" }),
         User.countDocuments({ accountType: "vendor", vendorStatus: "approved" }),
@@ -65,6 +70,8 @@ exports.getDashboardStats = async (req, res) => {
           },
         ]),
         User.countDocuments({ accountType: "customer" }),
+        User.countDocuments({ accountType: "customer", createdAt: { $gte: monthStart } }),
+        User.countDocuments({ accountType: "customer", createdAt: { $gte: previousMonthStart, $lt: monthStart } }),
       ]);
 
     const txSummary = transactionSummary[0] || {
@@ -86,6 +93,11 @@ exports.getDashboardStats = async (req, res) => {
       stats: {
         totalStudents,
         totalCustomers,
+        customersThisMonth,
+        customersLastMonth,
+        customerMonthlyTrend: customersLastMonth
+          ? Math.round(((customersThisMonth - customersLastMonth) / customersLastMonth) * 100)
+          : customersThisMonth ? 100 : 0,
         totalVendors,
         totalTransactions,
         totalWalletBalance,
@@ -99,6 +111,55 @@ exports.getDashboardStats = async (req, res) => {
       success: false,
       message: error.message,
     });
+  }
+};
+
+exports.createCustomer = async (req, res) => {
+  let customer;
+  try {
+    const name = String(req.body.name || "").trim();
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const samagraId = String(req.body.samagra_id || "").trim();
+    const password = req.body.password;
+    const validationMessage = !name ? "Customer name is required." : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      ? "Enter a valid email address." : validationError(validateSamagraId, samagraId) || validationError(validatePassword, password);
+    if (validationMessage) return res.status(400).json({ success: false, message: validationMessage });
+    if (await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already exists" });
+    if (await User.findOne({ accountType: "customer", samagra_id: samagraId }).collation({ locale: "en", strength: 2 })) {
+      return res.status(409).json({ success: false, message: "Samagra ID is already in use." });
+    }
+    customer = await User.create({
+      name, email, phone: String(req.body.phone || "").trim(), samagra_id: samagraId,
+      password: await bcrypt.hash(password, 10), accountType: "customer",
+    });
+    const wallet = await Wallet.create({ owner: customer._id, ownerType: "customer", balance: 0, status: "active" });
+    const safeCustomer = customer.toObject();
+    delete safeCustomer.password;
+    return res.status(201).json({ success: true, customer: { ...safeCustomer, walletBalance: wallet.balance } });
+  } catch (error) {
+    if (customer) {
+      await Wallet.deleteOne({ owner: customer._id });
+      await User.deleteOne({ _id: customer._id });
+    }
+    const message = error.code === 11000 ? (error.keyPattern?.samagra_id ? "Samagra ID is already in use." : "Email already exists") : "Customer could not be created";
+    return res.status(error.code === 11000 ? 409 : 500).json({ success: false, message });
+  }
+};
+
+exports.deleteCustomer = async (req, res) => {
+  try {
+    const customer = await User.findOne({ _id: req.params.id, accountType: "customer" });
+    if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
+    const wallet = await Wallet.findOne({ owner: customer._id });
+    if (wallet && wallet.balance !== 0) return res.status(409).json({ success: false, message: "Customer with a non-zero wallet balance cannot be removed." });
+    if (wallet && await Transaction.exists({ $or: [{ fromWallet: wallet._id }, { toWallet: wallet._id }] })) {
+      return res.status(409).json({ success: false, message: "Customer with transaction history cannot be removed." });
+    }
+    await Wallet.deleteOne({ owner: customer._id });
+    await User.deleteOne({ _id: customer._id, accountType: "customer" });
+    return res.json({ success: true, message: "Customer removed successfully" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 

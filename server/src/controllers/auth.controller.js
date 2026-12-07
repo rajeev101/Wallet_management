@@ -85,6 +85,7 @@ exports.signup = async (req, res) => {
     const user = await User.create({
       name,
       email: email.toLowerCase().trim(),
+      phone: String(req.body.whatsappNumber || req.body.phone || "").trim(),
       password: hashedPassword,
       accountType: requestedAccountType,
       [identityField]: identityValue.trim(),
