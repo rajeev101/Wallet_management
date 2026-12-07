@@ -2,7 +2,7 @@
   "expo": {
     "name": "MA-PA Wallet",
     "slug": "campus-wallet",
-    "version": "1.0.7",
+    "version": "1.0.10",
     "icon": "../shared/assets/ma-pa-icon.png",
     "scheme": "campuswallet",
     "orientation": "portrait",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "in.mapawallet.mobile",
-      "versionCode": 8,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "../shared/assets/ma-pa-icon.png",
         "backgroundColor": "#ffffff"

@@ -84,8 +84,8 @@ export function Detail({ label, value }: { label: string; value: ReactNode }) {
   return <View style={{ gap: 4, paddingVertical: 8 }}><Txt style={styles.small}>{label}</Txt>{typeof value === 'string' || typeof value === 'number' ? <Txt selectable style={styles.strong}>{value || 'Not available'}</Txt> : value}</View>;
 }
 
-export function Avatar({ name, uri, size = 72 }: { name: string; uri?: string; size?: number }) {
-  return uri ? <Image accessibilityLabel={`${name} profile photo`} source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2 }} /> : <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}><Txt style={{ fontFamily: fonts.bold, color: colors.primary, fontSize: size / 3 }}>{initials(name)}</Txt></View>;
+export function Avatar({ name, uri, size = 72, backgroundColor = colors.pale, textColor = colors.primary }: { name: string; uri?: string; size?: number; backgroundColor?: string; textColor?: string }) {
+  return uri ? <Image accessibilityLabel={`${name} profile photo`} source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2 }} /> : <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor }]}><Txt style={{ fontFamily: fonts.bold, color: textColor, fontSize: size / 3 }}>{initials(name)}</Txt></View>;
 }
 
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { label: string; value: T }[]; onChange: (value: T) => void }) {

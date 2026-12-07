@@ -11,7 +11,6 @@ import type { RootStack, WalletTabs } from './types';
 const Drawer = createDrawerNavigator<{ WalletScreens: NavigatorScreenParams<RootStack> }>();
 const walletItems: { screen: keyof WalletTabs; label: string; icon: IconName }[] = [
   { screen: 'Home', label: 'Dashboard', icon: 'home' },
-  { screen: 'AddMoney', label: 'Add Money', icon: 'plus-circle' },
   { screen: 'Scan', label: 'Scan to Pay', icon: 'maximize' },
   { screen: 'Transactions', label: 'Transaction History', icon: 'repeat' },
   { screen: 'Profile', label: 'My Profile', icon: 'user' },
@@ -29,7 +28,7 @@ function WalletDrawerContent(props: DrawerContentComponentProps) {
   const active = stack?.routes[stack.index ?? 0];
   const tabState = active?.name === 'Wallet' ? active.state : undefined;
   const activeTab = tabState?.routes[tabState.index ?? 0]?.name;
-  const navigate = (screen: 'Wallet' | 'Notifications', tab?: keyof WalletTabs) => {
+  const navigate = (screen: 'Wallet' | 'Notifications' | 'AddMoney', tab?: keyof WalletTabs) => {
     props.navigation.closeDrawer();
     if (stack?.key) props.navigation.dispatch({ ...CommonActions.navigate(screen, tab ? { screen: tab } : undefined, { pop: true }), target: stack.key });
     else props.navigation.navigate('WalletScreens', { screen, params: tab ? { screen: tab } : undefined });
@@ -38,6 +37,7 @@ function WalletDrawerContent(props: DrawerContentComponentProps) {
   return <DrawerContentScrollView {...props} contentContainerStyle={{ paddingHorizontal: 12 }}>
     <View style={{ paddingVertical: 12, gap: 8 }}><Brand compact /><Txt>{auth.user?.accountType === 'customer' ? 'Customer' : 'Student'}</Txt><Txt numberOfLines={1}>{auth.user?.name}</Txt></View>
     {walletItems.map(item => <DrawerItem key={item.screen} label={item.label} focused={activeTab === item.screen} labelStyle={{ fontFamily: fonts.medium, fontSize: 15 }} activeTintColor={colors.primary} activeBackgroundColor={colors.pale} inactiveTintColor={colors.ink} icon={({ color, size }) => <Icon name={item.icon} color={color} size={size} />} onPress={() => navigate('Wallet', item.screen)} />)}
+    <DrawerItem label="Add Money" focused={active?.name === 'AddMoney'} labelStyle={{ fontFamily: fonts.medium, fontSize: 15 }} activeTintColor={colors.primary} activeBackgroundColor={colors.pale} inactiveTintColor={colors.ink} icon={({ color, size }) => <Icon name="plus-circle" color={color} size={size} />} onPress={() => navigate('AddMoney')} />
     <DrawerItem label="Notifications" focused={active?.name === 'Notifications'} labelStyle={{ fontFamily: fonts.medium, fontSize: 15 }} activeTintColor={colors.primary} activeBackgroundColor={colors.pale} inactiveTintColor={colors.ink} icon={({ color, size }) => <Icon name="bell" color={color} size={size} />} onPress={() => navigate('Notifications')} />
     <Notice message={action.error} />
     <DrawerItem label={action.busy ? 'Signing Out...' : 'Logout'} labelStyle={{ fontFamily: fonts.medium, fontSize: 15 }} inactiveTintColor={colors.red} icon={({ color, size }) => <Icon name="log-out" color={color} size={size} />} onPress={() => { if (!action.busy) logout(); }} />

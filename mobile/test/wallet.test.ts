@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CommonActions, DrawerActions, DrawerRouter, StackActions, StackRouter } from '@react-navigation/routers';
+import { CommonActions, DrawerActions, DrawerRouter, StackActions, StackRouter, TabRouter } from '@react-navigation/routers';
 import { currentMonth, filterTransactions, ledgerBalances, loginAllowed, mergeUnique, passwordError, paymentPayload, positiveAmount, roles, signupPayload, summarize, transactionsFor, validVendorId } from '../src/utils/wallet';
 import { ApiError, HttpClient } from '../src/services/http';
 import { createIdentityStore, type InstallationIdentity } from '../src/services/installationIdentity';
@@ -34,7 +34,7 @@ test('drawer wallet navigation returns from detail screens without duplicate sta
     assert.ok(initial.routes[0]);
     const detail = router.getStateForAction(initial, StackActions.push('TransactionDetail', { transaction: transaction() }), options)!;
     assert.ok(detail.stale === false);
-    for (const screen of ['Home', 'AddMoney', 'Scan', 'Transactions', 'Profile']) {
+    for (const screen of ['Home', 'Rewards', 'Scan', 'Transactions', 'Profile']) {
       const returned: NonNullable<ReturnType<typeof router.getStateForAction>> = router.getStateForAction(detail, CommonActions.navigate('Wallet', { screen }, { pop: true }), options)!;
       assert.ok(returned.stale === false);
       assert.equal(returned.routes.length, 1);
@@ -43,6 +43,25 @@ test('drawer wallet navigation returns from detail screens without duplicate sta
       assert.deepEqual(returned.routes[0].params, { screen });
     }
   }
+});
+
+test('Reward replaces the Add Money tab while funding remains a separate stack screen', () => {
+  const tabs = TabRouter({ initialRouteName: 'Home', backBehavior: 'history' });
+  const tabOptions = { routeNames: ['Home', 'Rewards', 'Scan', 'Transactions', 'Profile'], routeParamList: {}, routeGetIdList: {} };
+  const initialTabs = tabs.getInitialState(tabOptions);
+  const reward = tabs.getStateForAction(initialTabs, CommonActions.navigate('Rewards'), tabOptions)!;
+  assert.ok(reward.stale === false);
+  assert.equal(reward.routes[reward.index]?.name, 'Rewards');
+  assert.equal(reward.routes.length, 5);
+  assert.equal(reward.routes.some(route => route.name === 'AddMoney'), false);
+  assert.equal(tabs.getStateForAction(reward, CommonActions.goBack(), tabOptions)?.index, initialTabs.index);
+  const stack = StackRouter({ initialRouteName: 'Wallet' });
+  const stackOptions = { routeNames: ['Wallet', 'AddMoney'], routeParamList: {}, routeGetIdList: {} };
+  const initialStack = stack.getInitialState(stackOptions);
+  const funding = stack.getStateForAction(initialStack, CommonActions.navigate('AddMoney'), stackOptions)!;
+  assert.ok(funding.stale === false);
+  assert.equal(funding.routes[funding.index]?.name, 'AddMoney');
+  assert.deepEqual(stack.getStateForAction(funding, CommonActions.goBack(), stackOptions), initialStack);
 });
 
 test('startup permissions request camera then location without repeating saved choices', async () => {

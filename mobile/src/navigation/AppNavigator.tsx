@@ -13,6 +13,7 @@ import { AccessDeniedScreen, ForgotScreen, LoginScreen, RegisterScreen, ResetPas
 import { AddMoneyScreen } from '../screens/AddMoneyScreen';
 import { AnalyticsScreen, WalletHomeScreen } from '../screens/DashboardScreens';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
+import { RewardsScreen } from '../screens/RewardsScreen';
 import { ChangePasswordScreen, EditProfileScreen, ProfileScreen } from '../screens/ProfileScreens';
 import { ScanPayScreen } from '../screens/ScanPayScreen';
 import { TransactionDetailScreen, TransactionsScreen } from '../screens/TransactionsScreens';
@@ -48,10 +49,10 @@ function WalletNavigator() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const customer = user?.accountType === 'customer';
-  const icons: Record<keyof WalletTabs, IconName> = { Home: 'home', Scan: 'maximize', Transactions: 'repeat', AddMoney: 'plus-circle', Profile: 'user' };
-  return <WalletTab.Navigator backBehavior="history" screenOptions={({ route }) => ({ headerStyle, headerTitleStyle, headerLeft: () => <MenuButton />, headerRight: ['AddMoney', 'Transactions', 'Profile'].includes(route.name) ? undefined : HeaderActions, tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 10 }, tabBarStyle: { height: 72 + insets.bottom, paddingTop: 6, paddingBottom: 5 + insets.bottom, backgroundColor: colors.white, borderTopColor: colors.line, elevation: 8 }, tabBarItemStyle: { paddingVertical: 1 }, tabBarHideOnKeyboard: true, tabBarIcon: ({ color, size, focused }) => route.name === 'Scan' ? <View style={{ width: 62, height: 62, marginTop: 0, borderRadius: 31, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.white }}><CustomerQrTabIcon /></View> : route.name === 'Home' && focused ? <CustomerHomeTabIcon /> : <Icon name={route.name === 'AddMoney' ? 'credit-card' : icons[route.name]} color={color} size={size} /> })}>
+  const icons: Record<keyof WalletTabs, IconName> = { Home: 'home', Scan: 'maximize', Transactions: 'repeat', Rewards: 'gift', Profile: 'user' };
+  return <WalletTab.Navigator backBehavior="history" screenOptions={({ route }) => ({ headerStyle, headerTitleStyle, headerLeft: () => <MenuButton />, headerRight: ['Rewards', 'Transactions', 'Profile'].includes(route.name) ? undefined : HeaderActions, tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 10 }, tabBarStyle: { height: 72 + insets.bottom, paddingTop: 6, paddingBottom: 5 + insets.bottom, backgroundColor: colors.white, borderTopColor: colors.line, elevation: 8 }, tabBarItemStyle: { paddingVertical: 1 }, tabBarHideOnKeyboard: true, tabBarIcon: ({ color, size, focused }) => route.name === 'Scan' ? <View style={{ width: 62, height: 62, marginTop: 0, borderRadius: 31, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.white }}><CustomerQrTabIcon /></View> : route.name === 'Home' && focused ? <CustomerHomeTabIcon /> : <Icon name={icons[route.name]} color={color} size={size} /> })}>
     <WalletTab.Screen name="Home" component={WalletHomeScreen} options={{ title: `${customer ? 'Customer' : 'Student'} Dashboard`, tabBarLabel: 'Home', headerShown: false }} />
-    <WalletTab.Screen name="AddMoney" component={AddMoneyScreen} options={{ title: 'Add Money Request', tabBarLabel: 'Add Money', headerTitle }} />
+    <WalletTab.Screen name="Rewards" component={RewardsScreen} options={{ title: 'Reward', tabBarLabel: 'Reward', headerTitle }} />
     <WalletTab.Screen name="Scan" component={ScanPayScreen} options={{ title: 'Scan to Pay', tabBarLabel: '', headerTitle }} />
     <WalletTab.Screen name="Transactions" component={TransactionsScreen} options={{ title: 'Transaction History', tabBarLabel: 'History', headerTitle }} />
     <WalletTab.Screen name="Profile" component={ProfileScreen} options={{ headerTitle }} />
@@ -63,6 +64,7 @@ function Routes() {
   return <Stack.Navigator key={user?._id || 'guest'} screenOptions={{ headerStyle, headerTitleStyle, headerTitle, headerRight: user ? () => <MenuButton /> : undefined, headerTintColor: colors.primary, contentStyle: { backgroundColor: colors.background }, headerBackButtonDisplayMode: 'minimal' }}>
     {!user ? <Stack.Group><Stack.Screen name="Login" component={LoginScreen} options={{ title: 'MA-PA Wallet', headerShown: false }} /><Stack.Screen name="Register" component={RegisterScreen} options={{ title: 'Create Account' }} /><Stack.Screen name="Forgot" component={ForgotScreen} options={{ title: 'Forgot Password' }} /><Stack.Screen name="VerifyOTP" component={VerifyOTPScreen} options={{ title: 'Verify Code' }} /><Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: 'Reset Password' }} /></Stack.Group> : <Stack.Group>
       <Stack.Screen name="Wallet" component={WalletNavigator} options={{ headerShown: false }} />
+      <Stack.Screen name="AddMoney" component={AddMoneyScreen} options={{ title: 'Add Money Request' }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="TransactionDetail" component={TransactionDetailScreen} options={{ title: 'Transaction Receipt' }} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit Profile' }} />

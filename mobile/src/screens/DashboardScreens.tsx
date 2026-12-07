@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Brand, BrandImage, Button, Detail, Empty, Heading, Icon, ResourceState, Screen, Stat, Txt } from '../components/ui';
+import { Avatar, BrandImage, Button, Detail, Empty, Heading, Icon, ResourceState, Screen, Stat, Txt } from '../components/ui';
 import branding from '../../../shared/branding.json';
 import { TransactionRow } from '../components/TransactionRow';
 import { VendorQr } from '../components/VendorQr';
@@ -19,11 +19,10 @@ import { currentMonth, money, summarize, todayTransactions, transactionsFor } fr
 const ds = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 82, gap: 13, backgroundColor: colors.white },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 6, minHeight: 56, backgroundColor: colors.primaryDark, borderBottomLeftRadius: 4, borderBottomRightRadius: 4, overflow: 'hidden' },
-  avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, avatarHead: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary, marginTop: 2 }, avatarBody: { width: 18, height: 10, borderTopLeftRadius: 10, borderTopRightRadius: 10, backgroundColor: colors.primary, marginTop: 2 },
-  greeting: { flex: 1, minWidth: 0, gap: 1 }, greetingTitle: { color: colors.white, fontFamily: fonts.bold, fontSize: 13, lineHeight: 21 }, greetingSubtitle: { color: colors.background, fontSize: 10, lineHeight: 16 },
+  headerTitle: { flex: 1, minWidth: 0, color: colors.white, fontFamily: fonts.bold, fontSize: 16, lineHeight: 22 },
   headerAction: { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, notificationBadge: { position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: colors.red },
   walletCard: { minHeight: 158, borderRadius: 8, padding: 20, overflow: 'hidden', backgroundColor: colors.pale, borderWidth: 1, borderColor: colors.line, justifyContent: 'flex-start', elevation: 3, shadowColor: colors.primaryDark, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  walletHeading: { flexDirection: 'row', alignItems: 'center', gap: 13 }, walletTitle: { color: colors.primaryDark, fontSize: 21, fontFamily: fonts.bold }, balanceLabel: { marginTop: 12, color: colors.primaryDark, fontFamily: fonts.medium, fontSize: 16 }, balance: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 43, lineHeight: 50 },
+  walletHeading: { flexDirection: 'row', alignItems: 'center', gap: 13 }, walletTitle: { flex: 1, minWidth: 0, color: colors.primaryDark, fontSize: 21, fontFamily: fonts.bold }, balanceLabel: { marginTop: 12, color: colors.primaryDark, fontFamily: fonts.medium, fontSize: 16 }, balance: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 43, lineHeight: 50 },
   actionRow: { flexDirection: 'row', gap: 12 }, actionCell: { flex: 1, minWidth: 0 }, actionButton: { minHeight: 56, borderRadius: 8, backgroundColor: colors.pale, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 }, actionLabel: { color: colors.primary, fontFamily: fonts.bold, fontSize: 14, flexShrink: 1 },
   promoCard: { minHeight: 88, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 2, shadowColor: colors.primaryDark, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }, promoCopy: { flex: 1, minWidth: 0, gap: 2 }, promoTitle: { fontFamily: fonts.bold, fontSize: 18, color: colors.primaryDark }, promoSubtitle: { color: colors.primary, fontSize: 11 }, shoppingArt: { width: 60, height: 64 },
   sectionHeading: { marginTop: 2 }, sectionTitle: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 20, lineHeight: 27 }, summaryRow: { flexDirection: 'row', gap: 7 }, summaryCard: { flex: 1, minWidth: 0, minHeight: 104, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, padding: 8, justifyContent: 'center', gap: 3 }, summaryIcon: { width: 36, height: 36, borderRadius: 9, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center' }, addedIcon: { backgroundColor: '#e4f8e7' }, summaryLabel: { color: '#15151c', fontSize: 12, lineHeight: 17 }, summaryValue: { color: colors.primaryDark, fontFamily: fonts.bold, fontSize: 21, lineHeight: 26 },
@@ -40,6 +39,7 @@ function ShoppingIllustration() {
 
 export function WalletHomeScreen() {
   const { user, refreshProfile } = useAuth();
+  const displayName = user?.name?.trim() || 'User';
   const { unreadCount } = useNotifications();
   const insets = useSafeAreaInsets();
   const navigation = useRootNavigation();
@@ -50,18 +50,17 @@ export function WalletHomeScreen() {
     <View style={[ds.header, { paddingTop: 6 + insets.top }]}>
       <MenuButton light />
       <BrandImage width={40} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Profile" onPress={() => navigation.navigate('Wallet', { screen: 'Profile' })} style={ds.avatar}>{user?.profilePicture ? <Image accessibilityLabel={`${user.name} profile photo`} source={{ uri: user.profilePicture }} style={{ width: 44, height: 44, borderRadius: 22 }} /> : <><View style={ds.avatarHead} /><View style={ds.avatarBody} /></>}</Pressable>
-      <View style={ds.greeting}><Txt numberOfLines={1} style={ds.greetingTitle}>Hello, {user!.name} 👋</Txt><Txt style={ds.greetingSubtitle}>{branding.name}</Txt></View>
+      <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={ds.headerTitle}>{branding.name}</Txt>
       <Pressable accessibilityRole="button" accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'} onPress={() => navigation.navigate('Notifications')} style={ds.headerAction}><Icon name="bell" size={23} color={colors.white} />{unreadCount > 0 && <View style={ds.notificationBadge}><Txt style={{ color: colors.white, fontSize: 10, lineHeight: 14 }}>{unreadCount}</Txt></View>}</Pressable>
     </View>
     <ScrollView style={{ backgroundColor: colors.white }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, ds.content]} refreshControl={<RefreshControl refreshing={resource.loading} onRefresh={resource.reload} tintColor={colors.primary} />}>
     <View style={ds.walletCard}>
-      <Brand compact />
+      <View style={ds.walletHeading}><Pressable accessibilityRole="button" accessibilityLabel="Profile" onPress={() => navigation.navigate('Wallet', { screen: 'Profile' })}><Avatar name={displayName} uri={user?.profilePicture} size={48} backgroundColor={colors.primary} textColor={colors.white} /></Pressable><Txt style={ds.walletTitle}>Hello, {displayName} 👋</Txt></View>
       <Txt style={ds.balanceLabel}>Available Balance</Txt><Txt style={ds.balance}>{money(user?.walletBalance)}</Txt>
     </View>
     <View style={ds.actionRow}>
       <View style={ds.actionCell}><Pressable accessibilityRole="button" onPress={() => navigation.navigate('Wallet', { screen: 'Scan' })} style={ds.actionButton}><Icon name="maximize" size={23} color={colors.primary} /><Txt numberOfLines={1} style={ds.actionLabel}>Scan to Pay</Txt></Pressable></View>
-      <View style={ds.actionCell}><Pressable accessibilityRole="button" onPress={() => navigation.navigate('Wallet', { screen: 'AddMoney' })} style={ds.actionButton}><Icon name="plus" size={27} color={colors.primary} /><Txt numberOfLines={1} style={ds.actionLabel}>Add Money</Txt></Pressable></View>
+      <View style={ds.actionCell}><Pressable accessibilityRole="button" onPress={() => navigation.navigate('AddMoney')} style={ds.actionButton}><Icon name="plus" size={27} color={colors.primary} /><Txt numberOfLines={1} style={ds.actionLabel}>Add Money</Txt></Pressable></View>
     </View>
     <View style={ds.promoCard}>
       <Icon name="shopping-bag" size={38} color={colors.primary} />

@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AnalyticsKind, PayerRole, Role, Transaction, User } from '../types';
 
-export type WalletTabs = { Home: undefined; Scan: undefined; Transactions: undefined; AddMoney: undefined; Profile: undefined };
+export type WalletTabs = { Home: undefined; Scan: undefined; Transactions: undefined; Rewards: undefined; Profile: undefined };
 export type VendorTabs = { VendorHome: undefined; QR: undefined; Transactions: undefined; Profile: undefined };
 export type AdminDrawer = { AdminHome: undefined; Students: undefined; Customers: undefined; Vendors: undefined; WalletRequests: undefined; AdminTransactions: undefined; AdminProfile: undefined };
 export type RootStack = {
@@ -17,6 +17,7 @@ export type RootStack = {
   Vendor: NavigatorScreenParams<VendorTabs> | undefined;
   Admin: NavigatorScreenParams<AdminDrawer> | undefined;
   Notifications: undefined;
+  AddMoney: undefined;
   Analytics: { kind: AnalyticsKind; title: string };
   TransactionDetail: { transaction: Transaction };
   PersonDetail: { person: User };
