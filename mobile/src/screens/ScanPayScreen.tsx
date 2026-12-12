@@ -13,6 +13,7 @@ import { money, paymentPayload, validVendorId } from '../utils/wallet';
 
 export function ScanPayScreen() {
   const auth = useAuth();
+  const isVerifiedAccount = auth.user?.accountVerificationStatus === 'verified';
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(true);
   const [foreground, setForeground] = useState(true);
@@ -70,7 +71,7 @@ export function ScanPayScreen() {
     else throw new Error('Camera permission is required to scan a vendor QR code.');
   });
   return <Screen>
-    {success ? <View style={styles.empty}><Icon name="check-circle" color={colors.green} size={64} /><Heading>Payment completed successfully!</Heading><Button label="Done" icon="check" onPress={reset} /></View> : vendor ? <>
+    {!isVerifiedAccount ? <View style={styles.empty}><Icon name="maximize" size={64} /><Heading>Barcode Scanner Locked</Heading><Txt style={styles.muted}>Your account is not verified. Please contact the admin to verify your account before using the barcode scanner.</Txt></View> : success ? <View style={styles.empty}><Icon name="check-circle" color={colors.green} size={64} /><Heading>Payment completed successfully!</Heading><Button label="Done" icon="check" onPress={reset} /></View> : vendor ? <>
       <Heading>Enter Amount</Heading><Detail label="Paying to" value={vendor.name} /><Detail label="Email / Contact" value={vendor.email} /><Detail label="Vendor ID" value={vendor._id} />
       <Field label="Payment Amount (INR)" value={amount} inputRule="wholeAmount" onChangeText={setAmount} keyboardType="number-pad" editable={!action.busy && !uncertain} /><Detail label="Your Balance" value={money(auth.user?.walletBalance)} />
       <Notice message={action.error} />{action.busy && <Loading text="Processing Payment..." />}

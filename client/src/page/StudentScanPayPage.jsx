@@ -20,6 +20,8 @@ function StudentScanPayPage({ student, refreshProfile, onLogout }) {
   const scannerStartingRef = useRef(false);
   const scanHandledRef = useRef(false);
 
+  const isVerifiedAccount = student?.accountVerificationStatus === "verified";
+
   const handleFetchVendor = async (idToFetch) => {
     if (!idToFetch || idToFetch.trim().length !== 24) {
       setStatus("Invalid vendor QR code.");
@@ -73,7 +75,7 @@ function StudentScanPayPage({ student, refreshProfile, onLogout }) {
   };
 
   useEffect(() => {
-    if (!qrScanned) {
+    if (!qrScanned && isVerifiedAccount) {
       const timer = setTimeout(() => {
         if (scannerStartingRef.current) return;
         scannerStartingRef.current = true;
@@ -259,7 +261,17 @@ function StudentScanPayPage({ student, refreshProfile, onLogout }) {
 
   return (
     <section className="scan-pay-view" aria-label="Scan to pay">
-        {!qrScanned ? (
+        {!isVerifiedAccount ? (
+        <div className="scanner-card">
+          <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "10px", padding: "24px", textAlign: "center" }}>
+            <Icon type="qr" />
+            <h2 style={{ marginTop: "12px" }}>Barcode Scanner Locked</h2>
+            <p style={{ color: "#92400e", marginTop: "8px" }}>
+              Your account is not verified. Please contact the admin to verify your account before using the barcode scanner.
+            </p>
+          </div>
+        </div>
+        ) : !qrScanned ? (
         <div className="scanner-card">
           <div className="scanner-window" style={{ background: "#f8fafc", padding: "20px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "360px", position: "relative", width: "100%" }}>
             {/* Continuously mounted so html5-qrcode can target it on startCamera */}

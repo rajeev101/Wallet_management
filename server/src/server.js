@@ -13,6 +13,8 @@ const bootstrapAdmin =
   require("./utils/bootstrapAdmin");
 const ensureUserWallets =
   require("./utils/ensureUserWallets");
+const ensureAccountVerificationStatus =
+  require("./utils/ensureAccountVerificationStatus");
 const { startPushWorker } = require("./services/push.service");
 
 const PORT =
@@ -26,6 +28,12 @@ const startServer = async () => {
 
   if (repairedWallets > 0) {
     console.log(`Created ${repairedWallets} missing user wallet(s).`);
+  }
+
+  const grandfatheredAccounts = await ensureAccountVerificationStatus();
+
+  if (grandfatheredAccounts > 0) {
+    console.log(`Marked ${grandfatheredAccounts} existing account(s) as verified.`);
   }
 
   startPushWorker();

@@ -2661,6 +2661,39 @@
   font-weight: 500;
 }
 
+.student-verification-pill {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 84px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.student-verification-pill.verified {
+  color: #10b981;
+  background: #ecfdf5;
+}
+
+.student-verification-pill.unverified {
+  color: #b45309;
+  background: #fffbeb;
+}
+
+.student-verify-button {
+  margin-left: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--brand-pale);
+  border-radius: 8px;
+  color: #ffffff;
+  background: var(--brand-primary);
+  font: inherit;
+  font-size: .78rem;
+  cursor: pointer;
+}
+.student-verify-button:hover { background: var(--brand-primary-dark); }
+
 .student-money-button {
   display: inline-flex;
   align-items: center;

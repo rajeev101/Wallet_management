@@ -107,11 +107,11 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
 
   await Promise.all([User.init(), Wallet.init(), Transaction.init(), OTP.init(), Notification.init()]);
 
-  const seed = async (fixture) => User.create({ ...fixture, password: await bcrypt.hash(fixture.password, 10) });
+  const seed = async (fixture) => User.create({ ...fixture, password: await bcrypt.hash(fixture.password, 10), accountVerificationStatus: "verified" });
   const student = await seed(fixtures.student);
   const admin = await seed(fixtures.admin);
   const untouchedStudent = await User.create({
-    name: "Untouched Student", email: "untouched@example.test", accountType: "student", password: student.password, student_id: "STU00002",
+    name: "Untouched Student", email: "untouched@example.test", accountType: "student", password: student.password, student_id: "STU00002", accountVerificationStatus: "verified",
   });
   const studentWallet = await Wallet.create({ owner: student._id, ownerType: "student", balance: 137.5 });
   let customer;
@@ -174,6 +174,10 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
     customer = await User.findById(result.user._id);
     assert.equal(result.user.accountType, "customer");
     assert.equal(result.user.password, undefined);
+    assert.equal(result.user.accountVerificationStatus, "unverified", "New registrations must default to unverified");
+    // Grandfather this fixture Customer as verified so later wallet/payment assertions are unaffected;
+    // dedicated verification-workflow coverage lives in its own test below.
+    await User.updateOne({ _id: customer._id }, { accountVerificationStatus: "verified" });
     assert.equal(result.user.walletBalance, 0);
     assert.ok(await bcrypt.compare(fixtures.customer.password, customer.password));
     const customerLogin = await login(fixtures.customer);
@@ -410,6 +414,47 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
     assert.deepEqual(await financialSnapshot(), before);
   });
 
+  await t.test("account verification gates the barcode scanner (vendor lookup and payment) until an admin verifies the account", async () => {
+    const newStudentSignup = await request("POST", "/auth/signup", {
+      name: "Unverified Student", email: "unverified-student@example.test", password: fixtures.student.password, student_id: "STU00099",
+    }, undefined, 201);
+    assert.equal(newStudentSignup.user.accountVerificationStatus, "unverified", "New registrations must default to unverified");
+    const unverifiedUser = await User.findById(newStudentSignup.user._id);
+    const unverifiedToken = (await login({ email: unverifiedUser.email, password: fixtures.student.password, accountType: "student" })).token;
+
+    const before = await financialSnapshot();
+
+    // Unverified Students/Customers cannot open or use the barcode scanner (vendor lookup or payment), enforced server-side.
+    const blockedPay = await request("POST", "/auth/pay", { vendorId: String(vendor._id), amount: 1 }, unverifiedToken, 403);
+    assert.equal(blockedPay.code, "ACCOUNT_NOT_VERIFIED");
+    assert.match(blockedPay.message, /not verified.*contact the admin/i);
+    const blockedVendor = await request("GET", `/auth/vendors/${vendor._id}`, undefined, unverifiedToken, 403);
+    assert.equal(blockedVendor.code, "ACCOUNT_NOT_VERIFIED");
+    assert.deepEqual(await financialSnapshot(), before, "Blocked scanner access must be side-effect free");
+
+    // Only authorized admins can verify accounts; a direct API call by the account owner or an anonymous caller is rejected.
+    await request("PUT", `/admin/accounts/${unverifiedUser._id}/verify`, undefined, undefined, 401);
+    await request("PUT", `/admin/accounts/${unverifiedUser._id}/verify`, undefined, unverifiedToken, 403);
+    await request("PUT", `/admin/accounts/${vendor._id}/verify`, undefined, tokens.admin, 404);
+    assert.equal((await User.findById(unverifiedUser._id)).accountVerificationStatus, "unverified");
+
+    const verifyResult = await request("PUT", `/admin/accounts/${unverifiedUser._id}/verify`, undefined, tokens.admin);
+    assert.equal(verifyResult.user.accountVerificationStatus, "verified");
+    assert.equal((await User.findById(unverifiedUser._id)).accountVerificationStatus, "verified");
+
+    // Verifying an already-verified account is idempotent.
+    const repeatVerify = await request("PUT", `/admin/accounts/${unverifiedUser._id}/verify`, undefined, tokens.admin);
+    assert.equal(repeatVerify.message, "Account is already verified.");
+    assert.equal(repeatVerify.user.accountVerificationStatus, "verified");
+
+    // Scanner access (vendor lookup) now succeeds; normal business rules (insufficient balance) still apply.
+    const vendorLookup = await request("GET", `/auth/vendors/${vendor._id}`, undefined, unverifiedToken);
+    assert.equal(vendorLookup.vendor._id, String(vendor._id));
+    const paymentAttempt = await request("POST", "/auth/pay", { vendorId: String(vendor._id), amount: 5 }, unverifiedToken, 400);
+    assert.match(paymentAttempt.message, /insufficient/i);
+    assert.deepEqual(await financialSnapshot(), before, "No financial side effects from this verification workflow test");
+  });
+
   await t.test("validation rejects direct invalid IDs and amounts without financial side effects", async () => {
     const before = await financialSnapshot();
     const userCount = await User.countDocuments();
@@ -461,7 +506,7 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
 
   await t.test("legacy missing Student ID blocks money operations until profile correction; decimal approvals cannot credit", async () => {
     const legacyId = new mongoose.Types.ObjectId();
-    await User.collection.insertOne({ _id: legacyId, name: "Legacy Missing ID", email: "legacy-missing-id@example.test", password: student.password, accountType: "student" });
+    await User.collection.insertOne({ _id: legacyId, name: "Legacy Missing ID", email: "legacy-missing-id@example.test", password: student.password, accountType: "student", accountVerificationStatus: "verified" });
     const legacyToken = jwt.sign({ userId: String(legacyId) }, fixtures.jwtSecret);
     await request("GET", "/auth/profile", undefined, legacyToken);
     const before = await financialSnapshot();

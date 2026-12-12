@@ -111,3 +111,47 @@ test("protected requests allow an approved vendor", async () => {
     User.findById = originalFindById;
   }
 });
+
+const invokeVerifiedGuard = (accountType, accountVerificationStatus) => {
+  const req = accountType ? { user: { userId: "user-id", accountType, accountVerificationStatus } } : { user: null };
+  let nextCalled = false;
+  let responseStatus;
+  let responseBody;
+  const res = {
+    status(status) { responseStatus = status; return this; },
+    json(body) { responseBody = body; return this; },
+  };
+
+  authMiddleware.requireVerifiedAccount(req, res, () => { nextCalled = true; });
+  return { nextCalled, responseStatus, responseBody };
+};
+
+test("verified-account guard rejects a missing identity with 401", () => {
+  const result = invokeVerifiedGuard(null);
+  assert.equal(result.nextCalled, false);
+  assert.equal(result.responseStatus, 401);
+});
+
+test("verified-account guard blocks unverified Student/Customer barcode-scanner access with 403", () => {
+  for (const accountType of ["student", "customer"]) {
+    const result = invokeVerifiedGuard(accountType, "unverified");
+    assert.equal(result.nextCalled, false);
+    assert.equal(result.responseStatus, 403);
+    assert.equal(result.responseBody.code, "ACCOUNT_NOT_VERIFIED");
+    assert.match(result.responseBody.message, /not verified.*contact the admin/i);
+  }
+});
+
+test("verified-account guard allows verified Student/Customer accounts", () => {
+  for (const accountType of ["student", "customer"]) {
+    assert.equal(invokeVerifiedGuard(accountType, "verified").nextCalled, true);
+  }
+});
+
+test("verified-account guard never blocks Vendor/Admin accounts regardless of verification status", () => {
+  for (const accountType of ["vendor", "admin"]) {
+    assert.equal(invokeVerifiedGuard(accountType, "unverified").nextCalled, true);
+    assert.equal(invokeVerifiedGuard(accountType, undefined).nextCalled, true);
+  }
+});
+

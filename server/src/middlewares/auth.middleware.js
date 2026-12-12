@@ -28,7 +28,7 @@ const authMiddleware = async (
       process.env.JWT_SECRET
     );
 
-    const user = await User.findById(decoded.userId).select("accountType vendorStatus authVersion +deviceBinding");
+    const user = await User.findById(decoded.userId).select("accountType vendorStatus authVersion accountVerificationStatus +deviceBinding");
     if (!user) {
       return res.status(401).json({ message: "Session user no longer exists" });
     }
@@ -50,7 +50,7 @@ const authMiddleware = async (
     }
     req.authSession = { tokenHash, authVersion: decoded.authVersion || 0, deviceIdHash: decoded.deviceIdHash };
     // Role is always read from the current database record, never trusted from a token or client.
-    req.user = { userId: user._id.toString(), accountType: user.accountType };
+    req.user = { userId: user._id.toString(), accountType: user.accountType, accountVerificationStatus: user.accountVerificationStatus };
     req.authExpiresAt = decoded.exp ? new Date(decoded.exp * 1000) : undefined;
 
     next();
@@ -72,6 +72,25 @@ const requireRoles = (...roles) => (req, res, next) => {
   }
   if (!roles.includes(req.user.accountType)) {
     return res.status(403).json({ success: false, message: "Access denied for this account type" });
+  }
+  return next();
+};
+
+// Blocks barcode-scanner APIs (vendor lookup/payment) for unverified Student/Customer accounts.
+// Vendor/Admin accounts are not subject to this gate.
+const requireVerifiedAccount = (req, res, next) => {
+  if (!req.user?.userId) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+  if (!["student", "customer"].includes(req.user.accountType)) {
+    return next();
+  }
+  if (req.user.accountVerificationStatus !== "verified") {
+    return res.status(403).json({
+      success: false,
+      code: "ACCOUNT_NOT_VERIFIED",
+      message: "Your account is not verified. Please contact the admin to verify your account before using the barcode scanner.",
+    });
   }
   return next();
 };
@@ -114,5 +133,6 @@ const verifyAdmin = async (req, res, next) => {
 authMiddleware.verifyToken = authMiddleware;
 authMiddleware.verifyAdmin = verifyAdmin;
 authMiddleware.requireRoles = requireRoles;
+authMiddleware.requireVerifiedAccount = requireVerifiedAccount;
 
 module.exports = authMiddleware;

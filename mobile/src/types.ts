@@ -11,6 +11,7 @@ export interface User {
   walletBalance?: number;
   vendorStatus?: 'approved' | 'pending' | 'rejected';
   accountStatus?: string;
+  accountVerificationStatus?: 'unverified' | 'verified';
   createdAt?: string;
   student_id?: string;
   samagra_id?: string;

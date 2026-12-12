@@ -24,6 +24,7 @@ const getStoredStudent = () => {
       student_id: storedUser.student_id || "",
       samagra_id: storedUser.samagra_id || "",
       walletBalance: storedUser.walletBalance || 0,
+      accountVerificationStatus: storedUser.accountVerificationStatus || "unverified",
     };
   } catch {
     return {
@@ -406,6 +407,7 @@ function StudentDashboardPage({ setPage, role = "student" }) {
             student_id: safeUser.student_id || "",
             samagra_id: safeUser.samagra_id || "",
             walletBalance: safeUser.walletBalance || 0,
+            accountVerificationStatus: safeUser.accountVerificationStatus || "unverified",
           });
         }
       })

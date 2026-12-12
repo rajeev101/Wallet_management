@@ -6,6 +6,7 @@ import {
   getAdminCustomers,
   createAdminCustomer,
   deleteAdminCustomer,
+  verifyAccount,
   getAdminTransactions,
   getAdminVendors,
   deactivateVendor,
@@ -638,6 +639,17 @@ function AdminDashboardPage({ setPage }) {
     }
   };
 
+  const handleVerifyAccount = async (account) => {
+    clearAlerts();
+    try {
+      const data = await verifyAccount(account._id);
+      showMessage(data.message || "Account verified successfully.");
+      await loadAdminData(search, false);
+    } catch (verifyError) {
+      showError(verifyError.message);
+    }
+  };
+
   const handleWalletRequestStatus = async (requestId, nextStatus) => {
     clearAlerts();
 
@@ -1248,8 +1260,11 @@ function AdminDashboardPage({ setPage }) {
                           <th>{payerLabel} ID</th>
                           <th>Name</th>
                           <th>Phone</th>
+                          <th>{isCustomerView ? "Samagra ID" : "Student ID"}</th>
+                          <th>Registered On</th>
                           <th>Wallet Balance</th>
                           <th>Status</th>
+                          <th>Verification</th>
                           <th>Actions</th>
                         </tr>
                       </thead>
@@ -1258,6 +1273,7 @@ function AdminDashboardPage({ setPage }) {
                           const studentId = student._id?.startsWith("STU")
                             ? student._id
                             : isCustomerView ? `${payerPrefix}${student._id.slice(-5).toUpperCase()}` : `STU${String(index + 12345)}`;
+                          const isVerified = student.accountVerificationStatus === "verified";
 
                           return (
                             <tr key={student._id || student.email}>
@@ -1274,19 +1290,29 @@ function AdminDashboardPage({ setPage }) {
                                 </div>
                               </td>
                               <td>{student.phone || "-"}</td>
+                              <td>{(isCustomerView ? student.samagra_id : student.student_id) || "-"}</td>
+                              <td>{student.createdAt ? new Date(student.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "-"}</td>
                               <td className="student-balance">{`₹${Number(student.walletBalance || 0).toFixed(2)}`}</td>
                               <td><span className="student-active-pill">Active</span></td>
+                              <td>
+                                <span className={`student-verification-pill ${isVerified ? "verified" : "unverified"}`}>
+                                  {isVerified ? "Verified" : "Unverified"}
+                                </span>
+                              </td>
                               <td>
                                 <button className="student-money-button" type="button" onClick={() => isCustomerView ? openCustomerDetails(student) : navigateToView("wallet")}>
                                   <span>₹</span>
                                   {isCustomerView ? "Details" : "Add Money"}
                                 </button>
+                                {!isVerified && student._id && (
+                                  <button className="student-verify-button" type="button" onClick={() => handleVerifyAccount(student)}>Verify Account</button>
+                                )}
                                 {isCustomerView && <button className="customer-remove-button" type="button" onClick={() => handleDeleteCustomer(student)}>Remove</button>}
                               </td>
                             </tr>
                           );
                         })}
-                        {!filteredStudents.length && <tr><td colSpan={6}>No {payerLabel.toLowerCase()}s found.</td></tr>}
+                        {!filteredStudents.length && <tr><td colSpan={9}>No {payerLabel.toLowerCase()}s found.</td></tr>}
                       </tbody>
                     </table>
                   </div>
@@ -1836,6 +1862,7 @@ function PersonDetails({ person, isVendor, totalSales, totalTransactions, onShow
     { label: "Phone", value: person.phone || "-" },
     { label: "Account type", value: isVendor ? "Vendor" : person.accountType === "customer" ? "Customer" : "Student" },
     { label: "Account status", value: isVendor ? (person.vendorStatus === "approved" ? "Active" : person.vendorStatus === "rejected" ? "Inactive" : "Pending") : pageTitle(person.accountStatus || "active") },
+    ...(!isVendor && person.accountType !== "admin" ? [{ label: "Verification status", value: person.accountVerificationStatus === "verified" ? "Verified" : "Unverified" }] : []),
     { label: "Wallet balance", value: formatMoney(person.walletBalance) },
     ...(isVendor ? [{ label: "Total amount received", value: formatMoney(totalSales) }] : []),
     { label: "Transactions", value: formatNumber(totalTransactions), actionLabel: "Show More", onAction: onShowTransactions },

@@ -58,10 +58,10 @@ router.put("/password", authMiddleware, changePassword);
 
 router.post("/wallet/request", authMiddleware, authMiddleware.requireRoles("student", "customer"), createWalletRequest);
 router.get("/wallet/requests", authMiddleware, authMiddleware.requireRoles("student", "customer"), getStudentWalletRequests);
-router.post("/pay", authMiddleware, authMiddleware.requireRoles("student", "customer"), makePayment);
+router.post("/pay", authMiddleware, authMiddleware.requireRoles("student", "customer"), authMiddleware.requireVerifiedAccount, makePayment);
 router.get("/transactions", authMiddleware, getMyTransactions);
 router.get("/vendors", authMiddleware, authMiddleware.requireRoles("student", "customer"), getApprovedVendors);
-router.get("/vendors/:id", authMiddleware, authMiddleware.requireRoles("student", "customer"), getVendorById);
+router.get("/vendors/:id", authMiddleware, authMiddleware.requireRoles("student", "customer"), authMiddleware.requireVerifiedAccount, getVendorById);
 router.get("/notifications", authMiddleware, getNotifications);
 router.put("/notifications/read", authMiddleware, markNotificationsRead);
 router.delete("/notifications", authMiddleware, clearNotifications);

@@ -210,6 +210,22 @@ exports.getCustomers = async (req, res) => {
   }
 };
 
+exports.verifyAccount = async (req, res) => {
+  try {
+    const user = await User.findOne({ _id: req.params.id, accountType: { $in: ["student", "customer"] } }).select("-password");
+    if (!user) return res.status(404).json({ success: false, message: "Student or Customer account not found" });
+    if (user.accountVerificationStatus === "verified") {
+      return res.status(200).json({ success: true, message: "Account is already verified.", user });
+    }
+    user.accountVerificationStatus = "verified";
+    await user.save();
+    return res.status(200).json({ success: true, message: "Account verified successfully.", user });
+  } catch (error) {
+    if (error.name === "CastError") return res.status(404).json({ success: false, message: "Student or Customer account not found" });
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 exports.createVendor = async (req, res) => {
   let vendor;
   try {

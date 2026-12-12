@@ -44,6 +44,8 @@ export const createAdminCustomer = (payload) => request("/admin/customers", payl
 
 export const deleteAdminCustomer = (id) => request(`/admin/customers/${encodeURIComponent(id)}`, undefined, { method: "DELETE" });
 
+export const verifyAccount = (id) => request(`/admin/accounts/${encodeURIComponent(id)}/verify`, undefined, { method: "PUT" });
+
 export const getAdminVendors = (search = "") =>
   request(`/admin/vendors${search ? `?search=${encodeURIComponent(search)}` : ""}`);
 

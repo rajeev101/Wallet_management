@@ -85,6 +85,14 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
+    // Admin-reviewed account verification gate (separate from email `isVerified`).
+    // New Student/Customer registrations always default to "unverified".
+    accountVerificationStatus: {
+      type: String,
+      enum: ["unverified", "verified"],
+      default: "unverified",
+    },
+
     verificationToken: {
       type: String,
       default: null,

@@ -13,6 +13,7 @@ const {
   rejectVendor,
   getAdminWalletRequests,
   updateWalletRequestStatus,
+  verifyAccount,
 } = require("../controllers/admin.controller");
 const authMiddleware = require("../middlewares/auth.middleware");
 const { rateLimit } = require("express-rate-limit");
@@ -27,6 +28,7 @@ router.get("/students", getStudents);
 router.get("/customers", getCustomers);
 router.post("/customers", createCustomer);
 router.delete("/customers/:id", deleteCustomer);
+router.put("/accounts/:id/verify", verifyAccount);
 router.get("/vendors", getVendors);
 router.post("/vendors", createVendor);
 // Explicit activation names plus legacy approval routes for compatibility.
