@@ -7,7 +7,7 @@ import { Button, Detail, Field, Heading, Icon, Loading, Notice, Screen, Txt } fr
 import { useAuth } from '../context/AuthContext';
 import { useAction } from '../hooks/useResource';
 import { api } from '../services/api';
-import { colors, styles } from '../styles/theme';
+import { colors, fonts, styles } from '../styles/theme';
 import type { User } from '../types';
 import { money, paymentPayload, validVendorId } from '../utils/wallet';
 
@@ -71,7 +71,16 @@ export function ScanPayScreen() {
     else throw new Error('Camera permission is required to scan a vendor QR code.');
   });
   return <Screen>
-    {!isVerifiedAccount ? <View style={styles.empty}><Icon name="maximize" size={64} /><Heading>Barcode Scanner Locked</Heading><Txt style={styles.muted}>Your account is not verified. Please contact the admin to verify your account before using the barcode scanner.</Txt></View> : success ? <View style={styles.empty}><Icon name="check-circle" color={colors.green} size={64} /><Heading>Payment completed successfully!</Heading><Button label="Done" icon="check" onPress={reset} /></View> : vendor ? <>
+    {!isVerifiedAccount ? <View style={styles.empty}>
+      <Icon name="lock" color={colors.amber} size={64} />
+      <Heading>Barcode Scanner Locked</Heading>
+      <Txt style={{ textAlign: 'center' }}>Your MA-PA Wallet account is not verified yet.</Txt>
+      <Txt style={{ textAlign: 'center' }}>To complete verification, please send your <Txt style={{ fontFamily: fonts.semibold }}>Aadhaar Card and Samagra ID</Txt> using the details below:</Txt>
+      <Txt style={{ textAlign: 'center' }}>Email: mapawallet@gmail.com</Txt>
+      <Txt style={{ textAlign: 'center' }}>WhatsApp: +91 77718 67777</Txt>
+      <Txt style={{ textAlign: 'center' }}>Once your account is verified, you will be able to use the Scan to Pay service.</Txt>
+      <Txt style={{ textAlign: 'center', fontFamily: fonts.semibold }}>Team MA-PA WALLET</Txt>
+    </View> : success ? <View style={styles.empty}><Icon name="check-circle" color={colors.green} size={64} /><Heading>Payment completed successfully!</Heading><Button label="Done" icon="check" onPress={reset} /></View> : vendor ? <>
       <Heading>Enter Amount</Heading><Detail label="Paying to" value={vendor.name} /><Detail label="Email / Contact" value={vendor.email} /><Detail label="Vendor ID" value={vendor._id} />
       <Field label="Payment Amount (INR)" value={amount} inputRule="wholeAmount" onChangeText={setAmount} keyboardType="number-pad" editable={!action.busy && !uncertain} /><Detail label="Your Balance" value={money(auth.user?.walletBalance)} />
       <Notice message={action.error} />{action.busy && <Loading text="Processing Payment..." />}

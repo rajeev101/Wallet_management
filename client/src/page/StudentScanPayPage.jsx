@@ -266,9 +266,14 @@ function StudentScanPayPage({ student, refreshProfile, onLogout }) {
           <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "10px", padding: "24px", textAlign: "center" }}>
             <Icon type="qr" />
             <h2 style={{ marginTop: "12px" }}>Barcode Scanner Locked</h2>
-            <p style={{ color: "#92400e", marginTop: "8px" }}>
-              Your account is not verified. Please contact the admin to verify your account before using the barcode scanner.
+            <p style={{ color: "#92400e", marginTop: "8px" }}>Your MA-PA Wallet account is not verified yet.</p>
+            <p style={{ color: "#92400e", marginTop: "12px" }}>
+              To complete verification, please send your <strong>Aadhaar Card and Samagra ID</strong> using the details below:
             </p>
+            <p style={{ color: "#92400e", marginTop: "12px" }}>Email: mapawallet@gmail.com</p>
+            <p style={{ color: "#92400e" }}>WhatsApp: +91 77718 67777</p>
+            <p style={{ color: "#92400e", marginTop: "12px" }}>Once your account is verified, you will be able to use the Scan to Pay service.</p>
+            <p style={{ color: "#92400e", marginTop: "12px", fontWeight: 600 }}>Team MA-PA WALLET</p>
           </div>
         </div>
         ) : !qrScanned ? (
