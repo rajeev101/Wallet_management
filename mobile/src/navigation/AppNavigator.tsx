@@ -13,6 +13,7 @@ import { AccessDeniedScreen, ForgotScreen, LoginScreen, RegisterScreen, ResetPas
 import { AddMoneyScreen } from '../screens/AddMoneyScreen';
 import { AnalyticsScreen, WalletHomeScreen } from '../screens/DashboardScreens';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
+import { ExploreScreen } from '../screens/ExploreScreen';
 import { RewardsScreen } from '../screens/RewardsScreen';
 import { ChangePasswordScreen, EditProfileScreen, ProfileScreen } from '../screens/ProfileScreens';
 import { ScanPayScreen } from '../screens/ScanPayScreen';
@@ -66,6 +67,7 @@ function Routes() {
       <Stack.Screen name="Wallet" component={WalletNavigator} options={{ headerShown: false }} />
       <Stack.Screen name="AddMoney" component={AddMoneyScreen} options={{ title: 'Add Money Request' }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="Explore" component={ExploreScreen} options={{ title: 'Explore MA-PA', headerRight: HeaderActions }} />
       <Stack.Screen name="TransactionDetail" component={TransactionDetailScreen} options={{ title: 'Transaction Receipt' }} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit Profile' }} />
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change Password' }} />

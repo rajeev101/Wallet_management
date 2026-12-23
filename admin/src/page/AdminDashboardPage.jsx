@@ -20,6 +20,7 @@ import { getProfile, updateProfile, logoutSession } from "../api/auth";
 import Logo from "../components/common/Logo";
 import VendorCreateDialog from "../components/common/VendorCreateDialog";
 import DeviceManagementSection from "../components/common/DeviceManagementSection";
+import ExploreManagement from "../components/common/ExploreManagement";
 import { createNotificationInbox } from "../../../shared/notificationInbox";
 
 const formatNumber = (value) => new Intl.NumberFormat("en-US").format(Number(value || 0));
@@ -982,6 +983,7 @@ function AdminDashboardPage({ setPage }) {
             ["students", "Students", "students"],
             ["customers", "Customers", "students"],
             ["devices", "Device Management", "user"],
+            ["explore", "Explore MA-PA", "grid"],
             ["vendors", "Vendors", "store"],
             ["transactions", "Transactions", "swap"],
             ["wallet", "Wallet", "wallet"],
@@ -1017,6 +1019,8 @@ function AdminDashboardPage({ setPage }) {
                   ? "Vendor Management"
                   : activeView === "wallet"
                     ? "Wallet Management"
+                    : activeView === "explore"
+                      ? "Explore MA-PA"
                     : activeView === "devices"
                       ? "Device Management"
                     : activeView === "dashboard"
@@ -1156,6 +1160,7 @@ function AdminDashboardPage({ setPage }) {
         ) : (
           <>
             {activeView === "devices" && <DeviceManagementSection Icon={AdminIcon} />}
+            {activeView === "explore" && <ExploreManagement />}
             {activeView === "dashboard" && (
               <>
                 <section className="admin-welcome-banner" aria-label="Welcome to MA-PA Wallet administration">

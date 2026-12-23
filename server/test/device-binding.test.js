@@ -23,7 +23,12 @@ let adminToken;
 
 const device = (platform = "android") => ({ id: crypto.randomUUID(), credential: crypto.randomBytes(32).toString("hex"), platform, name: "QA phone", osVersion: "14", appVersion: "1.0.2" });
 const payload = info => ({ clientType: "mobile", device: info });
-const createUser = async (accountType = "student") => User.create({ name: "QA account", email: `${crypto.randomUUID()}@example.test`, password: await bcrypt.hash("test-password", 4), accountType, student_id: "ST001", samagra_id: "CU001" });
+let nextId = 10000000;
+const createUser = async (accountType = "student") => User.create({
+  name: "QA account", email: `${crypto.randomUUID()}@example.test`, password: await bcrypt.hash("test-password", 4), accountType,
+  student_id: accountType === "student" ? `ST${nextId++}` : undefined,
+  samagra_id: accountType === "customer" ? String(nextId++) : undefined,
+});
 const loadUser = id => User.findById(id).select("+deviceBinding +deviceResetHistory");
 async function request(path, { token, method = "GET", body } = {}) {
   const response = await fetch(`${baseUrl}${path}`, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -80,6 +85,8 @@ test("different device and spoofed UUID are blocked, audited and do not invalida
   for (const incoming of [device(), { ...device(), id: info.id }]) {
     const blocked = await login(user, incoming);
     assert.equal(blocked.status, 403); assert.equal(blocked.body.code, "DEVICE_ALREADY_REGISTERED"); assert.equal(blocked.body.token, undefined);
+    assert.match(blocked.body.message, /couldn't verify/i);
+    assert.doesNotMatch(blocked.body.message, /another device/i);
   }
   assert.equal((await loadUser(user._id)).deviceBinding.id, info.id);
   assert.equal((await request("/auth/profile", { token: first.body.token })).status, 200);

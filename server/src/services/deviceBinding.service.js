@@ -36,7 +36,7 @@ function publicDevice(binding) {
 
 async function rejectDevice(user, device) {
   await DeviceAttempt.create({ user: user._id, device: publicDevice(device), code: "DEVICE_ALREADY_REGISTERED" });
-  throw new DeviceError("DEVICE_ALREADY_REGISTERED", "Your account is already registered on another device. Please contact admin.");
+  throw new DeviceError("DEVICE_ALREADY_REGISTERED", "We couldn't verify this app as your registered device. Please contact admin to review your device registration.");
 }
 
 async function authorizeDeviceLogin(user, body) {

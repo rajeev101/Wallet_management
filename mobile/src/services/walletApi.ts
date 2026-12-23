@@ -2,8 +2,18 @@ import type { AdminStats, LoginResult, Notification, ProfileResult, RequestResul
 import { HttpClient } from './http';
 import type { MobileLoginDevice } from './installationIdentity';
 
+export interface ExploreCard {
+  code: string;
+  displayName: string;
+  description: string;
+  iconKey: string;
+  imageKey: string | null;
+  active: boolean;
+}
+
 export class WalletApi {
   constructor(public readonly http: HttpClient) {}
+  explore = () => this.http.request<{ categories: ExploreCard[] }>('/explore/categories?channel=mobile');
   login = (email: string, password: string, accountType: Role, device?: MobileLoginDevice) => this.http.request<LoginResult>('/auth/login', 'POST', { email, password, ...(accountType === 'admin' || accountType === 'vendor' ? { accountType } : {}), ...(device ? { clientType: 'mobile', device } : {}) }, false);
   logout = () => this.http.request<Result>('/auth/logout', 'DELETE');
   signup = (payload: unknown) => this.http.request<ProfileResult>('/auth/signup', 'POST', payload, false);

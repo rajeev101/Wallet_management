@@ -1,0 +1,14 @@
+.explore-management { color: #152453; min-width: 0; }
+.explore-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.explore-admin-grid article, .explore-management fieldset { display: flex; flex-direction: column; gap: .75rem; padding: 1.2rem; border-radius: 1rem; overflow-wrap: anywhere; }
+.explore-admin-grid article span { font-size: 2.25rem; }
+.explore-admin-grid article :is(h3, p) { margin: 0; }
+.explore-management img { width: 4rem; height: 4rem; object-fit: contain; vertical-align: middle; }
+.explore-management fieldset { border: 1px solid var(--brand-pale); background: white; max-width: 38rem; min-width: 0; }
+.explore-management legend { font-weight: 700; font-size: 1.2rem; }
+.explore-management label { font-weight: 600; }
+.explore-management input:not([type=checkbox]), .explore-management textarea { width: 100%; margin-top: .3rem; padding: .6rem; border: 1px solid #bdc8df; border-radius: .6rem; font: inherit; font-weight: 400; }
+.explore-options { display: flex; flex-wrap: wrap; gap: 1rem; }
+.explore-management button { margin-top: auto; color: var(--brand-primary); background: white; font: inherit; font-weight: 600; padding: .65rem .9rem; border: 1px solid var(--brand-pale); border-radius: .7rem; cursor: pointer; }
+.explore-management button[type=submit] { color: white; background: var(--brand-primary); }
+.explore-management button:disabled { opacity: .6; cursor: wait; }

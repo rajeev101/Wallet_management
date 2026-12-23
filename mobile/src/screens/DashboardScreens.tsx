@@ -62,11 +62,11 @@ export function WalletHomeScreen() {
       <View style={ds.actionCell}><Pressable accessibilityRole="button" onPress={() => navigation.navigate('Wallet', { screen: 'Scan' })} style={ds.actionButton}><Icon name="maximize" size={23} color={colors.primary} /><Txt numberOfLines={1} style={ds.actionLabel}>Scan to Pay</Txt></Pressable></View>
       <View style={ds.actionCell}><Pressable accessibilityRole="button" onPress={() => navigation.navigate('AddMoney')} style={ds.actionButton}><Icon name="plus" size={27} color={colors.primary} /><Txt numberOfLines={1} style={ds.actionLabel}>Add Money</Txt></Pressable></View>
     </View>
-    <View style={ds.promoCard}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Explore MA-PA" onPress={() => navigation.navigate('Explore')} style={ds.promoCard}>
       <Icon name="shopping-bag" size={38} color={colors.primary} />
       <View style={ds.promoCopy}><Txt style={ds.promoTitle}>Explore MA-PA</Txt><Txt numberOfLines={1} style={ds.promoSubtitle}>Shop • Order • Services • More</Txt></View>
       <View style={ds.shoppingArt}><ShoppingIllustration /></View><Icon name="chevron-right" size={24} color={colors.ink} />
-    </View>
+    </Pressable>
     <ResourceState loading={resource.loading && !resource.data} error={resource.error} onRetry={resource.reload} />
     <View style={ds.sectionHeading}><Txt accessibilityRole="header" style={ds.sectionTitle}>This Month</Txt></View>
     <View style={ds.summaryRow}>

@@ -17,6 +17,7 @@ export type RootStack = {
   Vendor: NavigatorScreenParams<VendorTabs> | undefined;
   Admin: NavigatorScreenParams<AdminDrawer> | undefined;
   Notifications: undefined;
+  Explore: undefined;
   AddMoney: undefined;
   Analytics: { kind: AnalyticsKind; title: string };
   TransactionDetail: { transaction: Transaction };

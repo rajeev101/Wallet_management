@@ -52,7 +52,7 @@ Different-device login response:
 {
   "success": false,
   "code": "DEVICE_ALREADY_REGISTERED",
-  "message": "Your account is already registered on another device. Please contact admin."
+  "message": "We couldn't verify this app as your registered device. Please contact admin to review your device registration."
 }
 ```
 

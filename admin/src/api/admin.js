@@ -8,13 +8,13 @@ const request = async (path, payload, options = {}) => {
   const requestOptions = {
     method: options.method || "GET",
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": payload instanceof File ? "image/png" : "application/json",
       Authorization: `Bearer ${getToken()}`,
     },
   };
 
   if (payload !== undefined) {
-    requestOptions.body = JSON.stringify(payload);
+    requestOptions.body = payload instanceof File ? payload : JSON.stringify(payload);
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, requestOptions);
@@ -33,6 +33,12 @@ const request = async (path, payload, options = {}) => {
 };
 
 export const getAdminStats = () => request("/admin/stats");
+
+export const getExploreCategories = () => request("/admin/explore/categories");
+export const saveExploreCategory = (code, changes) =>
+  request(`/admin/explore/categories/${encodeURIComponent(code)}`, changes, { method: "PATCH" });
+export const uploadExploreArtwork = file => request("/admin/explore/artwork", file, { method: "POST" });
+export const exploreArtwork = key => `${API_BASE_URL}/explore/artwork/${key}`;
 
 export const getAdminStudents = (search = "") =>
   request(`/admin/students${search ? `?search=${encodeURIComponent(search)}` : ""}`);

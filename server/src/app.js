@@ -32,6 +32,12 @@ app.use(
 
 app.use(express.json({ limit: "5mb" }));
 
+const explore = require("./controllers/explore.controller");
+const auth = require("./middlewares/auth.middleware");
+app.get("/api/v1/explore/categories", auth.verifyToken, auth.requireRoles("student", "customer"), explore.list);
+app.get("/api/v1/explore/artwork/:key", explore.artwork);
+app.use("/api/v1/explore", explore.errorHandler);
+
 app.use(
   "/api/v1/auth",
   authRoutes

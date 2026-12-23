@@ -16,6 +16,7 @@ const ensureUserWallets =
 const ensureAccountVerificationStatus =
   require("./utils/ensureAccountVerificationStatus");
 const { startPushWorker } = require("./services/push.service");
+const seedExplore = require("./seeds/explore");
 
 const PORT =
   process.env.PORT || 5000;
@@ -36,6 +37,7 @@ const startServer = async () => {
     console.log(`Marked ${grandfatheredAccounts} existing account(s) as verified.`);
   }
 
+  await seedExplore();
   startPushWorker();
   app.listen(PORT, () => {
     console.log(

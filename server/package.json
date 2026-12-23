@@ -8,7 +8,8 @@
     "dev": "nodemon src/server.js",
     "test": "node test/auth.middleware.test.js && node test/vendor-login.test.js && node test/vendor-count.test.js && node test/account-verification.test.js",
     "test:integration": "node --test test/wallet-roles.integration.test.js",
-    "test:devices": "node --test test/device-binding.test.js"
+    "test:devices": "node --test test/device-binding.test.js",
+    "test:explore": "node --test test/explore.test.js"
   },
   "keywords": [],
   "author": "",
@@ -22,7 +23,8 @@
     "express-rate-limit": "^8.7.5",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.7.0",
-    "nodemailer": "^6.10.1"
+    "nodemailer": "^6.10.1",
+    "pngjs": "^7.0.0"
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.4.0",

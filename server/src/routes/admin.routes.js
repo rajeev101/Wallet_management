@@ -23,6 +23,12 @@ const router = express.Router();
 
 router.use(authMiddleware.verifyToken, authMiddleware.verifyAdmin);
 
+const explore = require("../controllers/explore.controller");
+router.get("/explore/categories", explore.adminList);
+router.patch("/explore/categories/:code", explore.edit);
+router.post("/explore/artwork", express.raw({ type: "image/png", limit: "512kb" }), explore.upload);
+router.use("/explore", explore.errorHandler);
+
 router.get("/stats", getDashboardStats);
 router.get("/students", getStudents);
 router.get("/customers", getCustomers);
