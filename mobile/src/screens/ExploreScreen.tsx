@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { cardColors, skyline } from '../../../shared/explore.mjs';
 import { Button, Empty, ResourceState, Screen, Txt } from '../components/ui';
@@ -8,6 +8,23 @@ import { useRootNavigation } from '../navigation/types';
 import { api } from '../services/api';
 import type { ExploreCard } from '../services/walletApi';
 import { colors, fonts } from '../styles/theme';
+
+function ScooterBanner() {
+  const [reduceMotion, setReduceMotion] = useState(true);
+  useEffect(() => {
+    let current = true;
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
+      current = false;
+      setReduceMotion(enabled);
+    });
+    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+      if (current) setReduceMotion(enabled);
+    }).catch(error => console.warn('Could not read reduced motion setting:', error));
+    return () => { current = false; subscription.remove(); };
+  }, []);
+  return reduceMotion ? <SvgXml xml={skyline} width="100%" height="100%" />
+    : <Image source={require('../../../shared/assets/explore-scooter.gif')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />;
+}
 
 function Category({ card }: { card: ExploreCard }) {
   const { surface, accent } = cardColors(card.code);
@@ -31,7 +48,7 @@ export function ExploreScreen() {
   const compact = fontScale > 1.3 || width < 340;
   return <Screen backgroundColor={colors.white} contentStyle={s.content} refreshing={resource.loading && !!resource.data} onRefresh={resource.reload}>
     <View style={s.banner}>
-      <SvgXml xml={skyline} width="100%" height="100%" />
+      <ScooterBanner />
       {!compact && <Txt style={s.headline}>Products &amp; Services{'\n'}at Your Doorstep</Txt>}
     </View>
     {compact && <Txt style={s.caption}>Products &amp; Services at Your Doorstep</Txt>}
@@ -49,7 +66,7 @@ export function ExploreScreen() {
 const s = StyleSheet.create({
   content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 14, gap: 16 },
   banner: { aspectRatio: 2.5, width: '100%', overflow: 'hidden', borderRadius: 20 },
-  headline: { position: 'absolute', top: '8%', right: '2%', width: '54%', color: '#092561', fontFamily: fonts.bold, textAlign: 'center', fontSize: 16, lineHeight: 20 },
+  headline: { position: 'absolute', top: '8%', right: '2%', width: '54%', color: '#092561', backgroundColor: '#effcffde', borderRadius: 12, overflow: 'hidden', paddingVertical: 3, fontFamily: fonts.bold, textAlign: 'center', fontSize: 16, lineHeight: 20 },
   caption: { textAlign: 'center', fontFamily: fonts.bold },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   card: { flex: 1, padding: 10, gap: 5, alignItems: 'center', borderWidth: 1, borderRadius: 20, elevation: 2 },
