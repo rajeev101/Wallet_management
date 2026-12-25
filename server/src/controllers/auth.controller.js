@@ -1,5 +1,6 @@
 const User = require("../models/user.model");
 const Wallet = require("../models/wallet.model");
+const { WalletError, activeWallet, command, post } = require("../services/walletPosting.service");
 const OTP = require("../models/otp.model");
 const Transaction = require("../models/transaction.model");
 const Notification = require("../models/notification.model");
@@ -652,49 +653,28 @@ exports.createWalletRequest = async (req, res) => {
     }
 
     const parsedAmount = parseWholeAmount(amount);
-    const requester = await User.findById(userId).select("name accountType student_id");
-    if (!requester) return res.status(404).json({ success: false, message: "Account not found" });
-    if (requester.accountType === "student") {
-      const error = validationError(validateStudentId, requester.student_id);
-      if (error) return res.status(400).json({ success: false, message: error });
-    }
-
-    let wallet = await Wallet.findOne({ owner: userId });
-    if (!wallet) {
-      wallet = await Wallet.create({
-        owner: userId,
-        balance: 0,
-        ownerType: req.user?.accountType || "student",
-        status: "active",
-      });
-    }
-
-    const transaction = await Transaction.create({
-      toWallet: wallet._id,
-      type: "wallet_topup",
-      amount: parsedAmount,
-      status: "pending",
-      description: "Requested add money to admin",
-    });
-
-    await notifyTransaction(userId, transaction, "requested");
-    const admins = await User.find({ accountType: "admin" }).select("_id");
-
-    if (admins.length) {
-      await Notification.insertMany(
-        admins.map((admin) => ({
-          recipient: admin._id,
-          type: "wallet_request",
-          text: `Money Request: ${requester?.name || `A ${req.user.accountType}`} requested ₹${parsedAmount.toFixed(2)}.`,
-        }))
-      );
-    }
-
-    res.status(201).json({
-      success: true,
-      message: "Wallet request submitted successfully",
-      transaction,
-    });
+    return command(req, res, ["request", parsedAmount], async session => {
+      const requester = await User.findById(userId).select("name accountType student_id").session(session);
+      if (!requester) throw new WalletError(404, "Account not found");
+      if (requester.accountType === "student") {
+        const error = validationError(validateStudentId, requester.student_id);
+        if (error) throw new WalletError(400, error);
+      }
+      const wallet = await activeWallet(requester, session);
+      // Serialize a pending request with concurrent removal of a zero-balance account.
+      await Wallet.updateOne({ _id: wallet._id }, { $inc: { __v: 1 } }, { session });
+      const transaction = await new Transaction({
+        toWallet: wallet._id, type: "wallet_topup", amount: parsedAmount, status: "pending",
+        description: "Requested add money to admin",
+      }).save({ session });
+      return {
+        response: { message: "Wallet request submitted successfully", transaction: transaction.toObject() },
+        notify: async () => {
+          await notifyTransaction(userId, transaction, "requested");
+          await notifyAdmins({ type: "wallet_request", text: `Money Request: ${requester.name} requested ₹${parsedAmount.toFixed(2)}.` });
+        },
+      };
+    }, 201);
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -778,119 +758,37 @@ exports.makePayment = async (req, res) => {
     }
     const parsedAmount = parseWholeAmount(amount);
 
-    // Find student
-    const student = await User.findById(studentId);
-    if (!student) {
-      return res.status(404).json({
-        success: false,
-        message: "Account not found",
+    if (typeof vendorId !== "string" || !/^[a-f\d]{24}$/i.test(vendorId)) {
+      return res.status(400).json({ success: false, message: "Invalid vendor ID" });
+    }
+    return command(req, res, ["payment", vendorId, parsedAmount], async session => {
+      const student = await User.findById(studentId).session(session);
+      if (!student) throw new WalletError(404, "Account not found");
+      if (!WALLET_PAYER_ROLES.includes(student.accountType) || student.accountVerificationStatus !== "verified") {
+        throw new WalletError(403, "Only verified students and customers can pay vendors");
+      }
+      if (student.accountType === "student") {
+        const error = validationError(validateStudentId, student.student_id);
+        if (error) throw new WalletError(400, error);
+      }
+      const vendor = await User.findOne({ _id: vendorId, accountType: "vendor" }).session(session);
+      if (!vendor) throw new WalletError(404, "Vendor not found or invalid account type");
+      if (vendor.vendorStatus !== "approved") throw new WalletError(403, "Vendor is inactive and cannot accept payments");
+      const payer = await activeWallet(student, session);
+      const recipient = await activeWallet(vendor, session);
+      const transaction = new Transaction({
+        fromWallet: payer._id, toWallet: recipient._id, type: "payment", amount: parsedAmount,
+        status: "completed", description: `Payment to ${vendor.name}`, createdBy: student._id,
       });
-    }
-
-    if (!WALLET_PAYER_ROLES.includes(student.accountType)) {
-      return res.status(403).json({ success: false, message: "Only students and customers can pay vendors" });
-    }
-
-    if (student.accountType === "student") {
-      const error = validationError(validateStudentId, student.student_id);
-      if (error) return res.status(400).json({ success: false, message: error });
-    }
-
-    // Find the payer's independently owned wallet.
-    let studentWallet = await Wallet.findOne({ owner: studentId });
-    if (!studentWallet) {
-      studentWallet = await Wallet.create({
-        owner: studentId,
-        balance: 0,
-        ownerType: student.accountType,
-        status: "active",
-      });
-    }
-
-    // Check student balance
-    if (studentWallet.balance < parsedAmount) {
-      return res.status(400).json({
-        success: false,
-        message: "Insufficient wallet balance",
-      });
-    }
-
-    // Find vendor
-    const vendor = await User.findOne({ _id: vendorId, accountType: "vendor" });
-    if (!vendor) {
-      return res.status(404).json({
-        success: false,
-        message: "Vendor not found or invalid account type",
-      });
-    }
-
-    if (vendor.vendorStatus !== "approved") {
-      return res.status(403).json({
-        success: false,
-        message: "Vendor is inactive and cannot accept payments",
-      });
-    }
-
-    // Find vendor's wallet
-    let vendorWallet = await Wallet.findOne({ owner: vendorId });
-    if (!vendorWallet) {
-      vendorWallet = await Wallet.create({
-        owner: vendorId,
-        balance: 0,
-        ownerType: "vendor",
-        status: "active",
-      });
-    }
-
-    // Conditional debit prevents concurrent requests from overdrawing a wallet.
-    studentWallet = await Wallet.findOneAndUpdate(
-      { _id: studentWallet._id, balance: { $gte: parsedAmount } },
-      { $inc: { balance: -parsedAmount } },
-      { returnDocument: "after" }
-    );
-    if (!studentWallet) {
-      return res.status(400).json({ success: false, message: "Insufficient wallet balance" });
-    }
-    let transaction;
-    let credited = false;
-    try {
-      const recipientWallet = await Wallet.findOneAndUpdate({ _id: vendorWallet._id, balance: { $lte: Number.MAX_SAFE_INTEGER - parsedAmount } },
-        { $inc: { balance: parsedAmount } }, { returnDocument: "after" });
-      if (!recipientWallet) throw new Error("Vendor wallet no longer exists");
-      credited = true;
-      transaction = await Transaction.create({
-        fromWallet: studentWallet._id,
-        toWallet: vendorWallet._id,
-        type: "payment",
-        amount: parsedAmount,
-        status: "completed",
-        description: `Payment to ${vendor.name}`,
-        createdBy: student._id,
-      });
-    } catch (error) {
-      if (credited) await Wallet.updateOne({ _id: vendorWallet._id }, { $inc: { balance: -parsedAmount } });
-      await Wallet.updateOne({ _id: studentWallet._id }, { $inc: { balance: parsedAmount } });
-      throw error;
-    }
-
-    await Promise.allSettled([
-      notifyTransaction(student._id, transaction, "payment"),
-      Notification.create({
-        recipient: vendor._id,
-        type: "payment",
-        text: `Payment Received: ₹${parsedAmount.toFixed(2)} from ${student.name}.`,
-      }),
-      notifyAdmins({
-        type: "payment",
-        text: `Payment alert: ${student.name} paid ₹${parsedAmount.toFixed(2)} to ${vendor.name}.`,
-      }),
-    ]);
-
-    res.status(200).json({
-      success: true,
-      message: "Payment completed successfully",
-      transaction,
-      newBalance: studentWallet.balance,
+      const newBalance = await post(transaction, session);
+      return {
+        response: { message: "Payment completed successfully", transaction: transaction.toObject(), newBalance },
+        notify: () => Promise.all([
+          notifyTransaction(student._id, transaction, "payment"),
+          Notification.create({ recipient: vendor._id, type: "payment", text: `Payment Received: ₹${parsedAmount.toFixed(2)} from ${student.name}.` }),
+          notifyAdmins({ type: "payment", text: `Payment alert: ${student.name} paid ₹${parsedAmount.toFixed(2)} to ${vendor.name}.` }),
+        ]),
+      };
     });
 
   } catch (error) {

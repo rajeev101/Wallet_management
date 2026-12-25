@@ -6,7 +6,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Button, Detail, Field, Heading, Icon, Loading, Notice, Screen, Txt } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useAction } from '../hooks/useResource';
-import { api } from '../services/api';
+import { api, submitWalletCommand } from '../services/api';
 import { colors, fonts, styles } from '../styles/theme';
 import type { User } from '../types';
 import { money, paymentPayload, validVendorId } from '../utils/wallet';
@@ -52,7 +52,7 @@ export function ScanPayScreen() {
     const profile = await auth.refreshProfile();
     if (profile.accountType === 'student') validateStudentId(profile.student_id);
     const payload = paymentPayload(vendor, amount, profile.walletBalance || 0);
-    try { await api.pay(payload); }
+    try { await submitWalletCommand(`pay:${profile._id}:${vendor._id}:${payload.amount}`, key => api.pay(payload, key)); }
     catch (failure) {
       setUncertain(true);
       throw new Error(`${failure instanceof Error ? failure.message : 'Payment could not be confirmed.'} Check your transaction history before making another payment.`);

@@ -38,6 +38,10 @@ const startServer = async () => {
   }
 
   await seedExplore();
+  await require("./models/cart.model").init();
+  const { Order, Checkout, CustomerAddress } = require("./models/order.model");
+  await Promise.all([Order.init(), Checkout.init(), CustomerAddress.init()]);
+  await require("./services/walletPosting.service").initializeLedger();
   startPushWorker();
   app.listen(PORT, () => {
     console.log(

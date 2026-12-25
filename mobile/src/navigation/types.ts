@@ -18,6 +18,13 @@ export type RootStack = {
   Admin: NavigatorScreenParams<AdminDrawer> | undefined;
   Notifications: undefined;
   Explore: undefined;
+  Order: undefined;
+  OrderProducts: { category: string; name: string };
+  OrderDetails: { code: string };
+  OrderCart: undefined;
+  Checkout: { cartVersion: number };
+  MyOrders: undefined;
+  OrderReceipt: { orderNo: string; placed?: boolean };
   AddMoney: undefined;
   Analytics: { kind: AnalyticsKind; title: string };
   TransactionDetail: { transaction: Transaction };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { cardColors } from "../../../../shared/explore.mjs";
-import { exploreArtwork, getExploreCategories, saveExploreCategory, uploadExploreArtwork } from "../../api/admin";
+import { exploreArtwork, getExploreCategories, orderApiEnabled, saveExploreCategory, uploadExploreArtwork } from "../../api/admin";
 import "./ExploreManagement.css";
 
 function Editor({ card, onCancel, onSaved }) {
@@ -56,6 +56,7 @@ function Editor({ card, onCancel, onSaved }) {
         <label><input type="checkbox" name="active" disabled={!card.canActivate && !card.active} defaultChecked={card.active} /> Active</label>
       </div>
       {!card.canActivate && <small>Activation is unavailable until the service launches. Visible cards show “Coming soon”.</small>}
+      {card.code === "order" && card.canActivate && <small>Activation opens the mobile catalogue. Wallet checkout also requires an enabled delivery policy.</small>}
       <label>Reason for change<input required name="reason" maxLength={250} /></label>
       {error && <p role="alert" className="admin-alert error">{error}</p>}
       <div className="explore-options">
@@ -104,7 +105,7 @@ export default function ExploreManagement() {
           <h3>{card.sortOrder}. {card.displayName}</h3>
           <p>{card.description}</p>
           <small>{card.active && card.canActivate ? "Active" : "Coming soon"} · Mobile: {card.visibleMobile ? "Shown" : "Hidden"} · Web: {card.visibleWeb ? "Shown" : "Hidden"}</small>
-          <button type="button" onClick={() => setSelected(card)}>Edit {card.displayName}</button>
+          <button type="button" disabled={card.code === "order" && !orderApiEnabled} onClick={() => setSelected(card)}>Edit {card.displayName}</button>
         </article>)}
       </div>
     </>}

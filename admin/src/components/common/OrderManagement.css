@@ -1,0 +1,25 @@
+.order-catalog select {
+  display: block;
+  max-width: 100%;
+  padding: .65rem;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #bdc8df;
+  border-radius: .6rem;
+}
+.order-catalog fieldset select { width: 100%; margin-top: .3rem; }
+.order-catalog article {
+  background: white;
+  padding: 1.2rem;
+  margin: 1rem 0;
+  border: 1px solid var(--brand-pale);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+.order-catalog h2 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; }
+.order-catalog h3 { margin: 0 0 .3rem; }
+.order-catalog .explore-options { align-items: center; gap: .65rem; }
+.order-catalog button { margin: 0; }
+.order-catalog p { margin: .5rem 0 .9rem; }
+.order-pack { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--brand-pale); }

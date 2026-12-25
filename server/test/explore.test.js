@@ -49,7 +49,8 @@ test("Explore catalogue and admin changes", async t => {
   await request("student", admin, 403);
   await request("admin", mobile, 403);
   await request("student", "/explore/categories?channel=invalid", 400);
-  const { categories } = await request("customer", mobile, 200);
+  const { categories, orderHistoryAvailable } = await request("customer", mobile, 200);
+  assert.equal(orderHistoryAvailable, true);
   assert.deepEqual(categories.map(c => c.code), ["store", "order", "services", "rent", "book-my-table", "event-booking"]);
   assert.ok(categories.every(c => !c.active && !("revision" in c)));
   const edit = { reason: "Test launch", revision: 1 };

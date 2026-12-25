@@ -172,6 +172,29 @@ test('ledger uses recorded balances and labels missing-history reconstruction', 
   assert.deepEqual(balances.get('tx2'), { before: 75, after: 125, derived: true });
 });
 
+test('uncertain wallet commands reuse their key and do not misreport replays as new purchases', async () => {
+  const { walletCommand } = await import('../../shared/walletCommand.mjs');
+  let stored: string | null = null;
+  let generated = 0;
+  const store = {
+    get: async () => stored,
+    set: async (_scope: string, key: string) => { stored = key; },
+    remove: async () => { stored = null; },
+    uuid: () => `key-${++generated}`,
+  };
+  const lost = walletCommand(store, 'payment', async () => { throw new Error('timeout'); });
+  assert.equal(walletCommand(store, 'payment', async () => ({ success: true })), lost);
+  await assert.rejects(lost, /timeout/);
+  await assert.rejects(walletCommand(store, 'payment', async key => {
+    assert.equal(key, 'key-1');
+    return { success: true, replayed: true };
+  }), /already recorded/);
+  await walletCommand(store, 'payment', async key => {
+    assert.equal(key, 'key-2');
+    return { success: true };
+  });
+});
+
 test('HTTP service preserves methods, payloads, query encoding and Bearer contracts', async () => {
   const calls: { url: string; options?: RequestInit }[] = [];
   const transport: typeof fetch = async (input, options) => { calls.push({ url: String(input), options }); return new Response(JSON.stringify({ success: true }), { status: 200 }); };
@@ -179,7 +202,7 @@ test('HTTP service preserves methods, payloads, query encoding and Bearer contra
   http.token = 'test-token';
   const api = new WalletApi(http);
   await api.login(payer.email, 'password', 'admin');
-  await api.pay(paymentPayload(vendor, '5', 10));
+  await api.pay(paymentPayload(vendor, '5', 10), 'test-command-key');
   await api.reviewRequest('tx1', 'approved');
   await api.adminStudents('A & B');
   await api.resetPassword(payer.email, 'newpassword', 'reset-grant');
@@ -187,8 +210,44 @@ test('HTTP service preserves methods, payloads, query encoding and Bearer contra
   assert.equal((calls[0]!.options!.headers as Record<string, string>).Authorization, undefined);
   assert.equal((calls[1]!.options!.headers as Record<string, string>).Authorization, 'Bearer test-token');
   assert.equal(calls[2]!.options!.method, 'PUT');
+  assert.equal(JSON.parse(calls[1]!.options!.body as string).idempotencyKey, 'test-command-key');
+  assert.equal(JSON.parse(calls[2]!.options!.body as string).idempotencyKey, 'review-tx1-approved');
   assert.equal(calls[3]!.url, 'https://example.invalid/api/v1/admin/students?search=A%20%26%20B');
   assert.equal(JSON.parse(calls[4]!.options!.body as string).resetToken, 'reset-grant');
+});
+
+test('cart changes send absolute quantity and versions, not client prices', async () => {
+  const calls: { url: string; method?: string; body: unknown }[] = [];
+  const http = new HttpClient('https://example.invalid', async (input, options) => {
+    calls.push({ url: String(input), method: options?.method, body: JSON.parse(String(options?.body)) });
+    return new Response('{"items":[],"version":4,"subtotal":0}');
+  });
+  http.token = 'test-token';
+  const api = new WalletApi(http);
+  await api.setCartItem({ _id: 'pack', priceVersion: 2, price: 30, unit: 'g', packSize: 250, available: 4 }, 3, 1);
+  await api.removeCartItem('pack', 2);
+  await api.clearCart(3);
+  assert.deepEqual(calls, [
+    { url: 'https://example.invalid/order/cart/items/pack', method: 'PUT', body: { quantity: 3, version: 1, priceVersion: 2 } },
+    { url: 'https://example.invalid/order/cart/items/pack', method: 'DELETE', body: { version: 2 } },
+    { url: 'https://example.invalid/order/cart', method: 'DELETE', body: { version: 3 } },
+  ]);
+});
+
+test('unpaid placement retries send only the same checkout ID', async () => {
+  const requests: unknown[] = [];
+  const http = new HttpClient('https://example.invalid', async (input, options) => {
+    requests.push({ url: String(input), body: JSON.parse(String(options?.body)) });
+    if (requests.length === 1) throw new Error('Response lost');
+    return new Response('{"orderNo":"MP-TEST","paymentStatus":"UNPAID","replayed":true}');
+  });
+  http.token = 'test-token';
+  const api = new WalletApi(http);
+  await assert.rejects(api.placeOrder('quote-1'));
+  assert.equal((await api.placeOrder('quote-1')).orderNo, 'MP-TEST');
+  assert.deepEqual(requests[0], requests[1]);
+  assert.deepEqual(requests[0], { url: 'https://example.invalid/order/orders',
+    body: { checkoutId: 'quote-1' } });
 });
 
 test('only protected current-token 401 invalidates a session', async () => {

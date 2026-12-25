@@ -1,8 +1,11 @@
 import { parseWholeAmount } from '../../../shared/validation.mjs';
+import { browserWalletCommand } from '../../../shared/browserWalletCommand.mjs';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV ? "http://127.0.0.1:5050/api/v1" : "/api/v1");
 
 const getToken = () => sessionStorage.getItem("cpacToken");
+export const orderApiEnabled = import.meta.env.VITE_ORDER_API_ENABLED === "true" ||
+  (import.meta.env.DEV && import.meta.env.VITE_ORDER_API_ENABLED === undefined);
 
 const request = async (path, payload, options = {}) => {
   const requestOptions = {
@@ -33,6 +36,20 @@ const request = async (path, payload, options = {}) => {
 };
 
 export const getAdminStats = () => request("/admin/stats");
+
+export async function getOrderCatalog() {
+  const [{ categories }, { products, variants }, { inventory }] = await Promise.all(
+    ["categories", "products", "inventory"].map(resource => request(`/admin/order/${resource}`))
+  );
+  return { categories, products, variants, inventory };
+}
+
+export const saveOrderRecord = (path, payload, editing) =>
+  request(`/admin/order/${path}`, payload, { method: editing ? "PATCH" : "POST" });
+export const getStockHistory = (variantId, before) =>
+  request(`/admin/order/inventory/${variantId}/movements${before ? `?before=${before}` : ""}`);
+export const getOrders = filters => request(`/admin/order/orders?${new URLSearchParams(filters)}`);
+export const getOrder = orderNo => request(`/admin/order/orders/${encodeURIComponent(orderNo)}`);
 
 export const getExploreCategories = () => request("/admin/explore/categories");
 export const saveExploreCategory = (code, changes) =>
@@ -65,7 +82,8 @@ export const deactivateVendor = (id) =>
   request(`/admin/vendor/${id}/deactivate`, undefined, { method: "PUT" });
 
 export const addMoneyToStudent = (payload) =>
-  request("/admin/add-money", { ...payload, amount: parseWholeAmount(payload.amount) }, { method: "POST" });
+  browserWalletCommand("/admin/add-money", { ...payload, amount: parseWholeAmount(payload.amount) },
+    body => request("/admin/add-money", body, { method: "POST" }));
 
 export const getAdminTransactions = (vendorId = "") =>
   request(`/admin/transactions${vendorId ? `?vendorId=${encodeURIComponent(vendorId)}` : ""}`);
@@ -73,7 +91,7 @@ export const getAdminTransactions = (vendorId = "") =>
 export const getAdminWalletRequests = () => request("/admin/wallet/requests");
 
 export const updateWalletRequestStatus = (id, payload) =>
-  request(`/admin/wallet/request/${id}`, payload, { method: "PUT" });
+  request(`/admin/wallet/request/${id}`, { ...payload, idempotencyKey: `review-${id}-${payload.status}` }, { method: "PUT" });
 
 export const getNotifications = () => request("/auth/notifications");
 

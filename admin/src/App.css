@@ -780,6 +780,30 @@
   color: #ffffff;
 }
 
+.admin-dashboard-page .admin-sidebar nav {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.admin-explore-group button { width: 100%; }
+.admin-explore-group > button svg:last-child {
+  margin-left: auto;
+  width: 18px;
+  transform: rotate(180deg);
+}
+.admin-explore-group > button[aria-expanded="true"] svg:last-child { transform: rotate(-90deg); }
+#admin-explore-links {
+  margin: 4px 0 4px 24px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, .35);
+}
+#admin-explore-links button {
+  min-height: 42px;
+  padding: 6px 10px;
+  font-size: .88rem;
+  text-align: left;
+}
+
 .admin-sidebar-footer {
   margin: auto -14px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.1);

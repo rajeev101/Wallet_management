@@ -28,6 +28,7 @@ router.get("/explore/categories", explore.adminList);
 router.patch("/explore/categories/:code", explore.edit);
 router.post("/explore/artwork", express.raw({ type: "image/png", limit: "512kb" }), explore.upload);
 router.use("/explore", explore.errorHandler);
+router.use("/order", require("./order.routes"));
 
 router.get("/stats", getDashboardStats);
 router.get("/students", getStudents);

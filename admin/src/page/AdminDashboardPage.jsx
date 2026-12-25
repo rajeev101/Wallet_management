@@ -21,6 +21,9 @@ import Logo from "../components/common/Logo";
 import VendorCreateDialog from "../components/common/VendorCreateDialog";
 import DeviceManagementSection from "../components/common/DeviceManagementSection";
 import ExploreManagement from "../components/common/ExploreManagement";
+import OrderManagement from "../components/common/OrderManagement";
+import OrderProcessing from "../components/common/OrderProcessing";
+import { orderApiEnabled } from "../api/admin";
 import { createNotificationInbox } from "../../../shared/notificationInbox";
 
 const formatNumber = (value) => new Intl.NumberFormat("en-US").format(Number(value || 0));
@@ -327,7 +330,9 @@ const getNameInitials = (name = "Admin User") => {
 };
 
 function AdminDashboardPage({ setPage }) {
-  const [activeView, setActiveView] = useState(() => window.history.state?.adminView || "dashboard");
+  const [activeView, setActiveView] = useState(() => availableView(window.history.state?.adminView));
+  const inExplore = exploreViews.some(([key]) => key === activeView);
+  const [exploreOpen, setExploreOpen] = useState(inExplore);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [stats, setStats] = useState(null);
   const [students, setStudents] = useState([]);
@@ -384,7 +389,8 @@ function AdminDashboardPage({ setPage }) {
   useEffect(() => {
     const restoreDashboardHistory = (event) => {
       const state = event.state || {};
-      setActiveView(state.adminView || "dashboard");
+      setActiveView(availableView(state.adminView));
+      setExploreOpen(exploreViews.some(([key]) => key === state.adminView));
       setDashboardModal(state.dashboardModal || null);
       setSelectedDashboardItem(state.selectedDashboardItem || null);
     };
@@ -935,7 +941,9 @@ function AdminDashboardPage({ setPage }) {
   };
 
   const navigateToView = (view) => {
+    setMobileNavOpen(false);
     if (view === activeView && !dashboardModal) return;
+    setExploreOpen(exploreViews.some(([key]) => key === view));
     pushDashboardHistory({
       adminView: view,
       dashboardModal: null,
@@ -944,7 +952,6 @@ function AdminDashboardPage({ setPage }) {
     setDashboardModal(null);
     setSelectedDashboardItem(null);
     setActiveView(view);
-    setMobileNavOpen(false);
   };
 
   return (
@@ -988,7 +995,35 @@ function AdminDashboardPage({ setPage }) {
             ["transactions", "Transactions", "swap"],
             ["wallet", "Wallet", "wallet"],
             ["profile", "Profile", "user"],
-          ].map(([view, label, icon]) => (
+          ].map(([view, label, icon]) => view === "explore" ? (
+            <div key={view} className="admin-explore-group">
+              <button
+                type="button"
+                className={inExplore && !exploreOpen ? "active" : ""}
+                aria-expanded={exploreOpen}
+                aria-controls="admin-explore-links"
+                onClick={() => setExploreOpen(open => !open)}
+              >
+                <AdminIcon type={icon} />
+                {label}
+                <AdminIcon type="chevron" />
+              </button>
+              <div id="admin-explore-links" hidden={!exploreOpen}>
+                {exploreViews.map(([child, title]) => (
+                  <button
+                    key={child}
+                    type="button"
+                    disabled={availableView(child) !== child}
+                    className={activeView === child ? "active" : ""}
+                    aria-current={activeView === child ? "page" : undefined}
+                    onClick={() => navigateToView(child)}
+                  >
+                    {title}{availableView(child) !== child && " (Coming soon)"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
             <button
               className={activeView === view ? "active" : ""}
               key={view}
@@ -1021,6 +1056,8 @@ function AdminDashboardPage({ setPage }) {
                     ? "Wallet Management"
                     : activeView === "explore"
                       ? "Explore MA-PA"
+                    : activeView === "order"
+                      ? "Order Catalogue"
                     : activeView === "devices"
                       ? "Device Management"
                     : activeView === "dashboard"
@@ -1161,6 +1198,8 @@ function AdminDashboardPage({ setPage }) {
           <>
             {activeView === "devices" && <DeviceManagementSection Icon={AdminIcon} />}
             {activeView === "explore" && <ExploreManagement />}
+            {orderApiEnabled && activeView === "order" && <OrderManagement />}
+            {orderApiEnabled && activeView === "orders" && <OrderProcessing />}
             {activeView === "dashboard" && (
               <>
                 <section className="admin-welcome-banner" aria-label="Welcome to MA-PA Wallet administration">
@@ -2527,6 +2566,13 @@ function TransactionDetailsList({ transactions }) {
       })}
     </div>
   );
+}
+
+const exploreViews = [["explore", "Manage Categories"], ["order", "Order Catalogue"], ["orders", "Orders"]];
+
+function availableView(view) {
+  if (!orderApiEnabled && (view === "order" || view === "orders")) return "explore";
+  return view || "dashboard";
 }
 
 function pageTitle(view) {

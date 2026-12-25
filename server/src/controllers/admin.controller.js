@@ -1,6 +1,7 @@
 const Transaction = require("../models/transaction.model");
 const User = require("../models/user.model");
 const Wallet = require("../models/wallet.model");
+const { WalletError, activeWallet, atomic, command, post } = require("../services/walletPosting.service");
 const { notifyTransaction } = require("../services/transactionNotification.service");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
@@ -137,28 +138,32 @@ exports.createCustomer = async (req, res) => {
     delete safeCustomer.password;
     return res.status(201).json({ success: true, customer: { ...safeCustomer, walletBalance: wallet.balance } });
   } catch (error) {
-    if (customer) {
-      await Wallet.deleteOne({ owner: customer._id });
-      await User.deleteOne({ _id: customer._id });
-    }
+    if (customer) await removeUnusedAccount(customer._id, "customer");
     const message = error.code === 11000 ? (error.keyPattern?.samagra_id ? "Samagra ID is already in use." : "Email already exists") : "Customer could not be created";
     return res.status(error.code === 11000 ? 409 : 500).json({ success: false, message });
   }
 };
 
+function removeUnusedAccount(id, accountType) {
+  return atomic(async session => {
+    const account = await User.findOne({ _id: id, accountType }).session(session);
+    if (!account) throw new WalletError(404, "Account not found");
+    const wallet = await Wallet.findOne({ owner: id }).session(session);
+    if (wallet && wallet.balance !== 0) throw new WalletError(409, "Account with a non-zero wallet balance cannot be removed.");
+    if (wallet && await Transaction.exists({ $or: [{ fromWallet: wallet._id }, { toWallet: wallet._id }] }).session(session)) {
+      throw new WalletError(409, "Account with transaction history cannot be removed.");
+    }
+    await Wallet.deleteOne({ owner: id }, { session });
+    await User.deleteOne({ _id: id, accountType }, { session });
+  });
+}
+
 exports.deleteCustomer = async (req, res) => {
   try {
-    const customer = await User.findOne({ _id: req.params.id, accountType: "customer" });
-    if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
-    const wallet = await Wallet.findOne({ owner: customer._id });
-    if (wallet && wallet.balance !== 0) return res.status(409).json({ success: false, message: "Customer with a non-zero wallet balance cannot be removed." });
-    if (wallet && await Transaction.exists({ $or: [{ fromWallet: wallet._id }, { toWallet: wallet._id }] })) {
-      return res.status(409).json({ success: false, message: "Customer with transaction history cannot be removed." });
-    }
-    await Wallet.deleteOne({ owner: customer._id });
-    await User.deleteOne({ _id: customer._id, accountType: "customer" });
+    await removeUnusedAccount(req.params.id, "customer");
     return res.json({ success: true, message: "Customer removed successfully" });
   } catch (error) {
+    if (error instanceof WalletError) return res.status(error.status).json({ success: false, message: error.message });
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -241,25 +246,23 @@ exports.createVendor = async (req, res) => {
     vendor = await User.create({
       name, email, phone: String(req.body.phone || "").trim(),
       password: await bcrypt.hash(password, 10),
-      accountType: "vendor", vendorStatus: req.body.active === false ? "rejected" : "approved",
+      accountType: "vendor", vendorStatus: "pending",
     });
-    const wallet = await Wallet.create({ owner: vendor._id, ownerType: "vendor", balance: 0 });
+    await Wallet.create({ owner: vendor._id, ownerType: "vendor", balance: 0 });
     try {
       await onboarding.sendVendorOnboardingEmail({ email, password });
     } catch {
-      await Wallet.deleteOne({ _id: wallet._id });
-      await User.deleteOne({ _id: vendor._id });
+      await removeUnusedAccount(vendor._id, "vendor");
       vendor = null;
       return res.status(503).json({ success: false, message: "Onboarding email could not be sent. No vendor account was retained. Configure email delivery and try again." });
     }
+    vendor.vendorStatus = req.body.active === false ? "rejected" : "approved";
+    await vendor.save();
     const safeVendor = vendor.toObject();
     delete safeVendor.password;
     res.status(201).json({ success: true, message: "Vendor created and onboarding email sent", vendor: { ...safeVendor, walletBalance: 0 } });
   } catch (error) {
-    if (vendor) {
-      await Wallet.deleteOne({ owner: vendor._id });
-      await User.deleteOne({ _id: vendor._id });
-    }
+    if (vendor) await removeUnusedAccount(vendor._id, "vendor");
     res.status(error.code === 11000 ? 409 : 500).json({ success: false, message: error.code === 11000 ? "Email already exists" : "Vendor could not be created" });
   }
 };
@@ -368,52 +371,32 @@ exports.addMoney = async (req, res) => {
     }
     const parsedAmount = parseWholeAmount(amount);
 
-    const student = await User.findOne({ _id: studentId, accountType: req.body.customerId ? "customer" : "student" });
-    if (!student) {
-      return res.status(404).json({
-        success: false,
-        message: req.body.customerId ? "Customer not found" : "Student not found",
+    if (typeof studentId !== "string" || !/^[a-f\d]{24}$/i.test(studentId) || (req.body.studentId && req.body.customerId)
+      || (description != null && typeof description !== "string")) {
+      return res.status(400).json({ success: false, message: "Invalid account or description" });
+    }
+    const role = req.body.customerId ? "customer" : "student";
+    return command(req, res, ["credit", role, studentId, parsedAmount, description], async session => {
+      const student = await User.findOne({ _id: studentId, accountType: role })
+        .select("name accountType email student_id samagra_id").session(session);
+      if (!student) throw new WalletError(404, role === "customer" ? "Customer not found" : "Student not found");
+      if (role === "student") {
+        const error = validationError(validateStudentId, student.student_id);
+        if (error) throw new WalletError(400, error);
+      }
+      const wallet = await activeWallet(student, session);
+      const transaction = new Transaction({
+        toWallet: wallet._id, type: "wallet_topup", amount: parsedAmount, status: "completed",
+        description: description || "Wallet top-up by admin", createdBy: req.user.userId,
       });
-    }
-
-    if (student.accountType === "student") {
-      const error = validationError(validateStudentId, student.student_id);
-      if (error) return res.status(400).json({ success: false, message: error });
-    }
-
-    let wallet = await Wallet.findOne({ owner: studentId });
-    if (!wallet) {
-      wallet = await Wallet.create({
-        owner: studentId,
-        balance: 0,
-        ownerType: student.accountType,
-        status: "active",
-      });
-    }
-
-    if (wallet.balance > Number.MAX_SAFE_INTEGER - parsedAmount) return res.status(400).json({ success: false, message: "Amount exceeds the supported wallet balance." });
-    wallet.balance += parsedAmount;
-    await wallet.save();
-
-    const transaction = await Transaction.create({
-      toWallet: wallet._id,
-      type: "wallet_topup",
-      amount: parsedAmount,
-      status: "completed",
-      description: description || "Wallet top-up by admin",
-      createdBy: req.admin?._id || req.user?.userId,
-    });
-
-    await notifyTransaction(student._id, transaction, "credited");
-    const studentObj = student.toObject();
-    delete studentObj.password;
-    studentObj.walletBalance = wallet.balance;
-
-    res.status(200).json({
-      success: true,
-      message: "Money added successfully",
-      [student.accountType]: studentObj,
-      transaction,
+      const walletBalance = await post(transaction, session);
+      return {
+        response: {
+          message: "Money added successfully", [role]: { ...student.toObject(), walletBalance },
+          transaction: transaction.toObject(),
+        },
+        notify: () => notifyTransaction(student._id, transaction, "credited"),
+      };
     });
   } catch (error) {
     res.status(500).json({
@@ -508,64 +491,36 @@ exports.updateWalletRequestStatus = async (req, res) => {
       });
     }
 
-    const transaction = await Transaction.findById(id);
-    if (!transaction) {
-      return res.status(404).json({
-        success: false,
-        message: "Request not found",
-      });
-    }
-
-    if (transaction.type !== "wallet_topup") {
-      return res.status(400).json({ success: false, message: "Only wallet top-up requests can be reviewed" });
-    }
-
-    if (transaction.status !== "pending") {
-      return res.status(400).json({
-        success: false,
-        message: `Request is already ${transaction.status}`,
-      });
-    }
-
-    if (status === "approved") {
-      const amountError = validationError(parseWholeAmount, transaction.amount);
-      if (amountError) return res.status(400).json({ success: false, message: amountError });
-      const wallet = await Wallet.findOne({ _id: transaction.toWallet });
-      if (!wallet) {
-        return res.status(404).json({
-          success: false,
-          message: "Wallet associated with this request not found",
-        });
+    if (!/^[a-f\d]{24}$/i.test(id)) return res.status(400).json({ success: false, message: "Invalid request ID" });
+    return command(req, res, ["decision", id, status], async session => {
+      const transaction = await Transaction.findById(id).session(session);
+      if (!transaction) throw new WalletError(404, "Request not found");
+      if (transaction.type !== "wallet_topup") throw new WalletError(400, "Only wallet top-up requests can be reviewed");
+      if (transaction.status !== "pending") throw new WalletError(400, `Request is already ${transaction.status}`);
+      transaction.createdBy = req.user.userId;
+      const wallet = await Wallet.findById(transaction.toWallet).session(session);
+      if (status === "approved") {
+        const amountError = validationError(parseWholeAmount, transaction.amount);
+        if (amountError) throw new WalletError(400, amountError);
+        if (!wallet) throw new WalletError(404, "Wallet associated with this request not found");
+        const owner = await User.findById(wallet.owner).select("accountType student_id").session(session);
+        if (!owner || !WALLET_PAYER_ROLES.includes(owner.accountType) || wallet.ownerType !== owner.accountType) {
+          throw new WalletError(404, "Account not found");
+        }
+        if (owner.accountType === "student") {
+          const error = validationError(validateStudentId, owner.student_id);
+          if (error) throw new WalletError(400, error);
+        }
+        transaction.status = "completed";
+        await post(transaction, session);
+      } else {
+        transaction.status = "failed";
+        await transaction.save({ session });
       }
-
-      const owner = await User.findById(wallet.owner).select("accountType student_id");
-      if (!owner) return res.status(404).json({ success: false, message: "Account not found" });
-      if (owner.accountType === "student") {
-        const error = validationError(validateStudentId, owner.student_id);
-        if (error) return res.status(400).json({ success: false, message: error });
-      }
-      if (wallet.balance > Number.MAX_SAFE_INTEGER - transaction.amount) return res.status(400).json({ success: false, message: "Amount exceeds the supported wallet balance." });
-      wallet.balance += transaction.amount;
-      await wallet.save();
-
-      transaction.status = "completed";
-      transaction.createdBy = req.admin?._id || req.user?.userId;
-      await transaction.save();
-    } else {
-      transaction.status = "failed"; // rejected maps to failed in the DB schema
-      transaction.createdBy = req.admin?._id || req.user?.userId;
-      await transaction.save();
-    }
-
-    const requestWallet = await Wallet.findById(transaction.toWallet).select("owner");
-    if (requestWallet?.owner) {
-      await notifyTransaction(requestWallet.owner, transaction, status);
-    }
-
-    res.status(200).json({
-      success: true,
-      message: `Request ${status} successfully`,
-      transaction,
+      return {
+        response: { message: `Request ${status} successfully`, transaction: transaction.toObject() },
+        notify: () => wallet && notifyTransaction(wallet.owner, transaction, status),
+      };
     });
   } catch (error) {
     res.status(500).json({

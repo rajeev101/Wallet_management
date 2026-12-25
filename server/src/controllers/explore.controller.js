@@ -3,21 +3,10 @@ const { createHash } = require("node:crypto");
 const { PNG } = require("pngjs");
 const Category = require("../models/exploreCategory.model");
 
-const Artwork = mongoose.model("ExploreArtwork", new mongoose.Schema({
-  _id: String, png: { type: Buffer, required: true },
-  uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-}, { timestamps: { updatedAt: false } }));
-
-const auditSchema = new mongoose.Schema({
-  actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-  targetType: String, targetId: mongoose.Schema.Types.ObjectId, action: String,
-  reason: String, changes: mongoose.Schema.Types.Mixed, revision: Number,
-}, { timestamps: { updatedAt: false } });
-auditSchema.index({ targetType: 1, targetId: 1, createdAt: -1 });
-const AuditEvent = mongoose.model("AuditEvent", auditSchema);
+const { Artwork, AuditEvent } = require("../models/catalogSupport.model");
 
 // Register a code only when its service can accept new work.
-const supportedServices = new Set();
+const supportedServices = new Set(["order"]);
 const order = { sortOrder: 1, code: 1 };
 const fields = ["displayName", "description", "iconKey", "imageKey", "sortOrder", "active", "visibleMobile", "visibleWeb"];
 const adminCard = category => ({ ...category, canActivate: supportedServices.has(category.code) });
@@ -30,7 +19,9 @@ exports.list = async (req, res) => {
   const cards = await Category.find(filter).sort(order)
     .select("code displayName description iconKey imageKey active -_id").lean();
   res.set("Cache-Control", "private, no-cache");
-  res.json({ categories: cards.map(card => ({ ...card, active: card.active && supportedServices.has(card.code) })) });
+  res.json({ orderHistoryAvailable: channel === "mobile", categories: cards.map(card => ({
+    ...card, active: card.active && supportedServices.has(card.code) && (card.code !== "order" || channel === "mobile"),
+  })) });
 };
 
 exports.adminList = async (req, res) => {

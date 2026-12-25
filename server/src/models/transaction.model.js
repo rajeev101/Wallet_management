@@ -3,6 +3,7 @@ const { parseWholeAmount, validationError, AMOUNT_ERROR } = require("../../../sh
 
 const transactionSchema = new mongoose.Schema(
   {
+    journaled: { type: Boolean, select: false },
     fromWallet: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Wallet",

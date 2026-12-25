@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { cardColors, skyline } from '../../../shared/explore.mjs';
 import { Button, Empty, ResourceState, Screen, Txt } from '../components/ui';
@@ -37,7 +37,7 @@ function Category({ card }: { card: ExploreCard }) {
       : <Text style={s.icon}>{card.iconKey}</Text>}
     <Txt style={[s.name, { backgroundColor: accent }]}>{card.displayName}</Txt>
     <Txt style={s.details}>{card.description}</Txt>
-    <Txt style={[s.status, { color: accent }]}>{card.active ? 'Update app to open' : 'Coming soon'}</Txt>
+    <Txt style={[s.status, { color: accent }]}>{!card.active ? 'Coming soon' : card.code === 'order' ? 'Browse products' : 'Update app to open'}</Txt>
   </View>;
 }
 
@@ -56,9 +56,12 @@ export function ExploreScreen() {
     {resource.data?.categories.length === 0 && <Empty text="No categories available right now." />}
     <View style={s.grid}>
       {resource.data?.categories.map(card => <View key={card.code} style={{ width: compact ? '100%' : '48.5%' }}>
-        <Category card={card} />
+        {card.active && card.code === 'order'
+          ? <Pressable accessibilityRole="button" accessibilityLabel={`${card.displayName}, browse products`} style={{ flex: 1 }} onPress={() => navigation.navigate('Order')}><Category card={card} /></Pressable>
+          : <Category card={card} />}
       </View>)}
     </View>
+    {resource.data?.orderHistoryAvailable && <Button icon="shopping-bag" label="My orders" tone="secondary" onPress={() => navigation.navigate('MyOrders')} />}
     <Button icon="credit-card" label="Back to wallet" tone="secondary" onPress={() => navigation.goBack()} />
   </Screen>;
 }

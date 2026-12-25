@@ -11,9 +11,69 @@ export interface ExploreCard {
   active: boolean;
 }
 
+export interface OrderCategory {
+  code: string; name: string; description: string; icon: string; imageKey?: string | null;
+}
+export interface Pack {
+  _id: string; unit: 'g' | 'ml' | 'piece' | 'packet'; packSize: number; price: number; priceVersion: number; available: number;
+}
+export interface Product {
+  code: string; name: string; description: string; images: { imageKey: string; alt: string }[]; variants: Pack[];
+}
+export interface ShoppingCart {
+  version: number; subtotal: number | null;
+  items: {
+    variantId: string; quantity: number; seenPrice: number; priceChanged: boolean; unavailable: boolean;
+    total: number | null; pack: (Pack & { code: string; name: string; imageKey?: string }) | null;
+  }[];
+}
+
+export interface AddressFields {
+  recipientName: string; mobile: string; house: string; streetArea: string; city: string;
+  state: string; pincode: string; landmark?: string; type: 'HOME' | 'OFFICE' | 'OTHER';
+}
+export interface Address extends AddressFields { _id: string; version: number }
+interface OrderSnapshot {
+  _id: string;
+  delivery: AddressFields;
+  items: { variantId: string; productName: string; quantity: number; unitPrice: number; packSize: number; unit: string; lineTotal: number }[];
+  totals: { subtotal: number; deliveryCharge: number; payable: number };
+}
+export interface OrderReview {
+  quote: OrderSnapshot & { expiresAt: string }; balance: number; merchant: string;
+}
+export interface OrderSummary {
+  paymentStatus: 'UNPAID' | 'PAID';
+  _id: string; orderNo: string; createdAt: string; status: 'PLACED' | 'CONFIRMED' | 'PROCESSING' | 'DELIVERED';
+  totals: OrderSnapshot['totals'];
+}
+export interface OrderReceipt extends OrderSnapshot, OrderSummary {
+  paymentId?: string; history: { status: string; at: string }[];
+}
+
 export class WalletApi {
   constructor(public readonly http: HttpClient) {}
-  explore = () => this.http.request<{ categories: ExploreCard[] }>('/explore/categories?channel=mobile');
+  explore = () => this.http.request<{ categories: ExploreCard[]; orderHistoryAvailable?: boolean }>('/explore/categories?channel=mobile');
+  orderCategories = () => this.http.request<{ categories: OrderCategory[] }>('/order/categories');
+  orderProducts = (category: string, cursor?: string) => this.http.request<{ products: Product[]; next: string | null }>(
+    `/order/products?category=${encodeURIComponent(category)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+  orderProduct = (code: string) => this.http.request<{ product: Product }>(`/order/products/${encodeURIComponent(code)}`);
+  cart = () => this.http.request<ShoppingCart>('/order/cart');
+  setCartItem = (pack: Pack, quantity: number, version: number) => this.http.request<ShoppingCart>(
+    `/order/cart/items/${encodeURIComponent(pack._id)}`, 'PUT', { quantity, version, priceVersion: pack.priceVersion });
+  removeCartItem = (id: string, version: number) => this.http.request<ShoppingCart>(`/order/cart/items/${encodeURIComponent(id)}`, 'DELETE', { version });
+  clearCart = (version: number) => this.http.request<ShoppingCart>('/order/cart', 'DELETE', { version });
+  addresses = () => this.http.request<{ addresses: Address[] }>('/order/addresses');
+  saveAddress = (fields: AddressFields, existing?: Address) => this.http.request<{ address: Address }>(
+    existing ? `/order/addresses/${existing._id}` : '/order/addresses', existing ? 'PUT' : 'POST', { ...fields, version: existing?.version });
+  removeAddress = (address: Address) => this.http.request<{ address: Address }>(`/order/addresses/${address._id}`, 'DELETE', { version: address.version });
+  reviewOrder = (cartVersion: number, address: Address) => this.http.request<OrderReview>('/order/checkout', 'POST',
+    { cartVersion, addressId: address._id, addressVersion: address.version });
+  placeOrder = (checkoutId: string) => this.http.request<{ orderNo: string; paymentStatus: 'UNPAID'; replayed?: boolean }>(
+    '/order/orders', 'POST', { checkoutId });
+  orders = (before?: string) => this.http.request<{ orders: OrderSummary[]; more: boolean }>(
+    `/order/orders${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+  orderReceipt = (orderNo: string) => this.http.request<{ order: OrderReceipt }>(`/order/orders/${encodeURIComponent(orderNo)}`);
   login = (email: string, password: string, accountType: Role, device?: MobileLoginDevice) => this.http.request<LoginResult>('/auth/login', 'POST', { email, password, ...(accountType === 'admin' || accountType === 'vendor' ? { accountType } : {}), ...(device ? { clientType: 'mobile', device } : {}) }, false);
   logout = () => this.http.request<Result>('/auth/logout', 'DELETE');
   signup = (payload: unknown) => this.http.request<ProfileResult>('/auth/signup', 'POST', payload, false);
@@ -23,9 +83,9 @@ export class WalletApi {
   profile = () => this.http.request<ProfileResult>('/auth/profile');
   updateProfile = (payload: { name: string; profilePicture: string; email?: string; phone?: string; student_id?: string; samagra_id?: string }) => this.http.request<ProfileResult>('/auth/profile', 'PUT', payload);
   changePassword = (currentPassword: string, newPassword: string) => this.http.request<Result>('/auth/password', 'PUT', { currentPassword, newPassword });
-  requestFunds = (amount: number) => this.http.request<Result>('/auth/wallet/request', 'POST', { amount });
+  requestFunds = (amount: number, idempotencyKey: string) => this.http.request<Result>('/auth/wallet/request', 'POST', { amount, idempotencyKey });
   walletRequests = (page = 1, limit = 5) => this.http.request<RequestResult>(`/auth/wallet/requests?page=${page}&limit=${limit}`);
-  pay = (payload: { vendorId: string; amount: number; description: string }) => this.http.request<Result & { transaction?: unknown }>('/auth/pay', 'POST', payload);
+  pay = (payload: { vendorId: string; amount: number; description: string }, idempotencyKey: string) => this.http.request<Result & { transaction?: unknown }>('/auth/pay', 'POST', { ...payload, idempotencyKey });
   transactions = () => this.http.request<TransactionResult>('/auth/transactions');
   vendors = () => this.http.request<Result & { vendors: User[] }>('/auth/vendors');
   vendor = (id: string) => this.http.request<Result & { vendor: User }>(`/auth/vendors/${encodeURIComponent(id)}`);
@@ -42,5 +102,5 @@ export class WalletApi {
   setVendorActive = (id: string, active: boolean) => this.http.request<Result>(`/admin/vendor/${encodeURIComponent(id)}/${active ? 'activate' : 'deactivate'}`, 'PUT');
   adminTransactions = (vendorId = '') => this.http.request<TransactionResult>(`/admin/transactions${vendorId ? `?vendorId=${encodeURIComponent(vendorId)}` : ''}`);
   adminWalletRequests = () => this.http.request<RequestResult>('/admin/wallet/requests');
-  reviewRequest = (id: string, status: 'approved' | 'rejected') => this.http.request<Result>(`/admin/wallet/request/${encodeURIComponent(id)}`, 'PUT', { status });
+  reviewRequest = (id: string, status: 'approved' | 'rejected') => this.http.request<Result>(`/admin/wallet/request/${encodeURIComponent(id)}`, 'PUT', { status, idempotencyKey: `review-${id}-${status}` });
 }

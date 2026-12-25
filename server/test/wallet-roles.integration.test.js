@@ -11,18 +11,19 @@ const fixtures = require("./wallet-roles.fixtures");
 // Intentionally not configurable: never use dotenv, connectDB, server.js,
 // bootstrapAdmin, production URIs, or an existing database in this suite.
 const databaseName = `wallet_roles_test_${randomUUID().replaceAll("-", "")}`;
-const mongoUri = `mongodb://127.0.0.1:27017/${databaseName}`;
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const assertSafeConnection = () => {
   assert.match(databaseName, /^wallet_roles_test_[a-f0-9]{32}$/);
   assert.ok(databaseName.length <= 63, "MongoDB database names are limited to 63 characters");
   assert.equal(mongoose.connection.name, databaseName);
   assert.equal(mongoose.connection.host, "127.0.0.1");
-  assert.equal(mongoose.connection.port, 27017);
+  assert.notEqual(mongoose.connection.port, 27017);
 };
 
 test("wallet role backend regressions (isolated real local MongoDB)", { concurrency: false, timeout: 120000 }, async (t) => {
   let server;
-  let ownsDatabase = false;
+  const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  const mongoUri = replica.getUri(databaseName);
   const savedCache = new Map();
   const savedEnv = new Map();
   const onboardingCalls = [];
@@ -55,12 +56,9 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
       }
     } finally {
       try {
-        if (ownsDatabase && mongoose.connection.readyState === 1) {
-          assertSafeConnection();
-          await mongoose.connection.dropDatabase();
-        }
-      } finally {
         await mongoose.disconnect();
+      } finally {
+        await replica.stop();
         for (const [filename, previous] of savedCache) {
           if (previous) require.cache[filename] = previous;
           else delete require.cache[filename];
@@ -95,7 +93,6 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
   // Check before loading models: their automatic index/collection creation
   // would otherwise race this empty-database ownership check.
   assert.deepEqual(await mongoose.connection.db.listCollections().toArray(), []);
-  ownsDatabase = true;
 
   const app = require("../src/app");
   const User = require("../src/models/user.model");
@@ -114,6 +111,8 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
     name: "Untouched Student", email: "untouched@example.test", accountType: "student", password: student.password, student_id: "STU00002", accountVerificationStatus: "verified",
   });
   const studentWallet = await Wallet.create({ owner: student._id, ownerType: "student", balance: 137.5 });
+  const { initializeLedger, reconcile } = require("../src/services/walletPosting.service");
+  await initializeLedger();
   let customer;
   let vendor;
   let inactiveVendor;
@@ -125,6 +124,9 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
   await once(server, "listening");
   const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
   const request = async (method, path, body, token, expectedStatus = 200) => {
+    if (method !== "GET" && /^\/(auth\/pay|admin\/add-money|(admin|auth)\/wallet\/request)/.test(path)) {
+      body = { idempotencyKey: randomUUID(), ...body };
+    }
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -598,5 +600,10 @@ test("wallet role backend regressions (isolated real local MongoDB)", { concurre
     assert.equal((await walletOf(student)).balance, 222.5);
     assert.equal((await walletOf(customer)).balance, 170);
     assert.equal((await walletOf(vendor)).balance, 65);
+  });
+
+  await t.test("ledger reconciles legacy opening balances and completed postings only", async () => {
+    await initializeLedger();
+    assert.deepEqual((await reconcile()).issues, []);
   });
 });

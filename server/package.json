@@ -7,9 +7,13 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node test/auth.middleware.test.js && node test/vendor-login.test.js && node test/vendor-count.test.js && node test/account-verification.test.js",
-    "test:integration": "node --test test/wallet-roles.integration.test.js",
+    "test:integration": "node --test test/wallet-roles.integration.test.js test/wallet-posting.test.js",
+    "wallet:reconcile": "node src/reconcile.js",
+    "order:seed:local": "node src/seedLocalOrder.js",
+    "test:order": "node --test test/order-catalog.test.js test/checkout.test.js",
     "test:devices": "node --test test/device-binding.test.js",
-    "test:explore": "node --test test/explore.test.js"
+    "test:explore": "node --test test/explore.test.js",
+    "test:replica": "node --test test/replica-rehearsal.test.js"
   },
   "keywords": [],
   "author": "",

@@ -14,6 +14,8 @@ import { AddMoneyScreen } from '../screens/AddMoneyScreen';
 import { AnalyticsScreen, WalletHomeScreen } from '../screens/DashboardScreens';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { ExploreScreen } from '../screens/ExploreScreen';
+import { OrderScreen, ProductsScreen, ProductDetailsScreen, CartScreen } from '../screens/OrderScreens';
+import { CheckoutScreen, MyOrdersScreen, ReceiptScreen } from '../screens/CheckoutScreens';
 import { RewardsScreen } from '../screens/RewardsScreen';
 import { ChangePasswordScreen, EditProfileScreen, ProfileScreen } from '../screens/ProfileScreens';
 import { ScanPayScreen } from '../screens/ScanPayScreen';
@@ -68,6 +70,13 @@ function Routes() {
       <Stack.Screen name="AddMoney" component={AddMoneyScreen} options={{ title: 'Add Money Request' }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="Explore" component={ExploreScreen} options={{ title: 'Explore MA-PA', headerRight: HeaderActions }} />
+      <Stack.Screen name="Order" component={OrderScreen} options={{ title: 'Order' }} />
+      <Stack.Screen name="OrderProducts" component={ProductsScreen} options={({ route }) => ({ title: route.params.name })} />
+      <Stack.Screen name="OrderDetails" component={ProductDetailsScreen} options={{ title: 'Product details' }} />
+      <Stack.Screen name="OrderCart" component={CartScreen} options={{ title: 'Shopping cart' }} />
+      <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ title: 'Checkout' }} />
+      <Stack.Screen name="MyOrders" component={MyOrdersScreen} options={{ title: 'My orders' }} />
+      <Stack.Screen name="OrderReceipt" component={ReceiptScreen} options={{ title: 'Order details' }} />
       <Stack.Screen name="TransactionDetail" component={TransactionDetailScreen} options={{ title: 'Transaction Receipt' }} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit Profile' }} />
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Change Password' }} />

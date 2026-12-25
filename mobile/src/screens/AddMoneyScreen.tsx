@@ -5,7 +5,7 @@ import { useCallback } from 'react';
 import { Button, Detail, Empty, Field, Heading, Loading, Notice, Screen, Status, Txt } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useAction } from '../hooks/useResource';
-import { api } from '../services/api';
+import { api, submitWalletCommand } from '../services/api';
 import { styles } from '../styles/theme';
 import type { Transaction } from '../types';
 import { dateTime, mergeUnique, money, positiveAmount } from '../utils/wallet';
@@ -38,7 +38,9 @@ export function AddMoneyScreen() {
   useFocusEffect(useCallback(() => { void load(true); void refreshProfile().catch(() => {}); return () => { generation.current += 1; pending.current = false; }; }, []));
   const submit = () => action.run(async () => {
     if (user?.accountType === 'student') validateStudentId(user.student_id);
-    await api.requestFunds(positiveAmount(amount, true));
+    if (!user?._id) throw new Error('Please sign in again.');
+    const value = positiveAmount(amount, true);
+    await submitWalletCommand(`request:${user._id}:${value}`, key => api.requestFunds(value, key));
     setAmount(''); action.setMessage('Your add money request has been submitted to the admin.'); await load(true);
   });
   return <Screen scroll={false}><FlatList data={requests} keyExtractor={item => item._id} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshing={loading && page.current <= 2} onRefresh={() => { void load(true); void refreshProfile().catch(() => {}); }}
