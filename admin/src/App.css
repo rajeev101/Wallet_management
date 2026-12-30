@@ -838,6 +838,10 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
+.admin-main:has(> .dp-management) > .admin-navbar {
+  position: relative;
+}
+
 .admin-navbar h1,
 .admin-navbar p,
 .admin-panel h2 {
