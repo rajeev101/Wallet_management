@@ -31,9 +31,7 @@ const request = async (path, payload, options = {}) => {
   return data;
 };
 
-export const isAdminPortalRole = role => role === "admin" || role === "dp_reviewer";
 export const adminLogin = (payload) => request("/auth/login", { ...payload, accountType: "admin" });
-export const activateReviewer = payload => request("/auth/reviewer/activate", payload);
 export const logoutSession = (token) => request("/auth/logout", undefined, { method: "DELETE", token, keepalive: true });
 
 export const getProfile = (token) =>

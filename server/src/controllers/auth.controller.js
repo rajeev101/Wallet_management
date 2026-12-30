@@ -146,7 +146,7 @@ exports.login = async (req, res) => {
       email,
     }).select("+deviceBinding");
 
-    if (!user || user.accountType === "delivery_partner") {
+    if (!user || ["delivery_partner", "dp_reviewer"].includes(user.accountType)) {
       return res.status(404).json({
         success: false,
         message: "User not found",
@@ -174,16 +174,12 @@ exports.login = async (req, res) => {
 
     // Student/customer roles always come from the database, regardless of any
     // legacy role field in a request. Preserve existing vendor/admin checks.
-    const loginRole = user.accountType === "dp_reviewer" ? "admin" : user.accountType;
-    if (!["student", "customer"].includes(user.accountType) && req.body.accountType && String(req.body.accountType).toLowerCase() !== loginRole) {
+    if (!["student", "customer"].includes(user.accountType) && req.body.accountType && String(req.body.accountType).toLowerCase() !== user.accountType) {
       return res.status(403).json({ success: false, message: "Use the login page for your account type." });
     }
 
     const claims = await authorizeDeviceLogin(user, req.body);
     const token = generateToken(user._id, claims);
-    if (user.accountType === "dp_reviewer") {
-      return res.json({ success: true, token, user: { accountType: user.accountType, name: user.name } });
-    }
 
     let wallet = await Wallet.findOne({ owner: user._id });
     if (!wallet) {
@@ -238,9 +234,6 @@ exports.getProfile = async (req, res) => {
       });
     }
 
-    if (user.accountType === "dp_reviewer") {
-      return res.json({ success: true, user: { accountType: user.accountType, name: user.name } });
-    }
     let wallet = await Wallet.findOne({ owner: user._id });
     if (!wallet) {
       wallet = await Wallet.create({
@@ -451,7 +444,7 @@ exports.forgotPassword = async (req, res) => {
     // Check if user exists
     const user = await User.findOne({ email: email.toLowerCase() });
 
-    if (!user || user.accountType === "delivery_partner") {
+    if (!user || ["delivery_partner", "dp_reviewer"].includes(user.accountType)) {
       return res.status(404).json({
         success: false,
         message: "User not found",
@@ -552,7 +545,7 @@ exports.verifyOtp = async (req, res) => {
 
     // Exchange the OTP for a short-lived, single-use reset grant.
     const resetToken = crypto.randomBytes(32).toString("hex");
-    const resetUser = await User.findOneAndUpdate({ email: email.toLowerCase(), accountType: { $ne: "delivery_partner" } }, {
+    const resetUser = await User.findOneAndUpdate({ email: email.toLowerCase(), accountType: { $nin: ["delivery_partner", "dp_reviewer"] } }, {
       resetPasswordToken: crypto.createHash("sha256").update(resetToken).digest("hex"),
       resetPasswordExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
     });
@@ -601,7 +594,7 @@ exports.resetPassword = async (req, res) => {
 
     const user = await User.findOneAndUpdate({
       email: email.toLowerCase(),
-      accountType: { $ne: "delivery_partner" },
+      accountType: { $nin: ["delivery_partner", "dp_reviewer"] },
       resetPasswordToken: crypto.createHash("sha256").update(resetToken).digest("hex"),
       resetPasswordExpiresAt: { $gt: new Date() },
     }, {

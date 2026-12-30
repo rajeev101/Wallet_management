@@ -1,5 +1,4 @@
 const router = require("express").Router();
-const reviewer = require("express").Router();
 const crypto = require("node:crypto");
 const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
@@ -45,17 +44,6 @@ async function audit(actor, funding, action, session) {
 }
 
 const path = "/dp/funding-authorizations";
-const approvalRoles = ["admin", "dp_reviewer"];
-reviewer.use(async (req, res, next) => {
-  res.set("Cache-Control", "private, no-store");
-  if (!await User.exists({ _id: req.admin._id, accountType: "dp_reviewer", dpAdminScopes: "approve" })) {
-    throw new WalletError(403, "Funding approval permission required.");
-  }
-  next();
-});
-reviewer.get("/dp/access", (req, res) => {
-  res.json({ actor: req.admin._id, scopes: ["approve"], funding: true, reviewOnly: true });
-});
 router.post(path, scope("fund"), async (req, res) => {
   const body = req.body || {};
   const amountError = validationError(parseWholeAmount, body.amount);
@@ -89,26 +77,16 @@ router.post(path, scope("fund"), async (req, res) => {
   res.status(201).json({ success: true, funding });
 });
 
-async function listRequests(req, res) {
+router.get(path, scope("read"), async (req, res) => {
   const { sourceRef, status = "REQUESTED", before } = req.query;
-  const restricted = req.user.accountType === "dp_reviewer";
-  if (restricted && (sourceRef !== undefined || status !== "REQUESTED")) {
-    throw new WalletError(403, "Only pending requests are available for review.");
-  }
   if (!["REQUESTED", "APPROVED", "REJECTED", "CONSUMED"].includes(status)) {
     throw new WalletError(400, "Invalid approval status.");
   }
   const filter = sourceRef !== undefined ? { sourceRef: text(sourceRef, 100).toUpperCase() } : { status };
-  if (restricted) {
-    filter.expiresAt = { $gt: new Date() };
-    filter.requestedBy = { $ne: req.admin._id };
-  }
   if (before !== undefined) filter._id = { $lt: requireId(before) };
   const rows = await Funding.find(filter).sort({ _id: -1 }).limit(26).lean();
   res.json({ success: true, requests: rows.slice(0, 25), nextBefore: rows.length > 25 ? rows[24]._id : null });
-}
-router.get(path, scope("read"), listRequests);
-reviewer.get(path, listRequests);
+});
 
 router.get(`${path}/:id`, scope("read"), async (req, res) => {
   const funding = await Funding.findById(requireId(req.params.id));
@@ -117,13 +95,10 @@ router.get(`${path}/:id`, scope("read"), async (req, res) => {
 });
 
 for (const [action, status] of [["approve", "APPROVED"], ["reject", "REJECTED"]]) {
-  const decide = async (req, res) => {
+  router.post(`${path}/:id/${action}`, scope("approve"), async (req, res) => {
     const id = requireId(req.params.id);
     const reason = text(req.body?.reason, 300);
     const funding = await atomic(async session => {
-      if (!await User.exists({ _id: req.admin._id, accountType: req.user.accountType, dpAdminScopes: "approve" }).session(session)) {
-        throw new WalletError(403, "Funding approval permission required.");
-      }
       const current = await Funding.findById(id).session(session);
       if (!current) throw new WalletError(404, "Funding request not found.");
       if (current.requestedBy.equals(req.admin._id)) throw new WalletError(403, "A different admin must review funding.");
@@ -137,9 +112,7 @@ for (const [action, status] of [["approve", "APPROVED"], ["reject", "REJECTED"]]
       return current;
     });
     res.json({ success: true, funding });
-  };
-  router.post(`${path}/:id/${action}`, scope("approve"), decide);
-  reviewer.post(`${path}/:id/${action}`, decide);
+  });
 }
 
 async function invitation(user, session, kind = "ENROLL") {
@@ -178,7 +151,7 @@ async function credit(req, res) {
         ...(dpId ? { dpId } : {}),
       }).session(session);
       if (!funding || !funding.decidedBy || funding.decidedBy.equals(actor) || funding.amount > maxCredit ||
-        !await User.exists({ _id: funding.decidedBy, accountType: { $in: approvalRoles }, dpAdminScopes: "approve" }).session(session) ||
+        !await User.exists({ _id: funding.decidedBy, accountType: "admin", dpAdminScopes: "approve" }).session(session) ||
         !await User.exists({ _id: actor, accountType: "admin", dpAdminScopes: "fund" }).session(session)) {
         throw new WalletError(409, "An unconsumed, independently approved funding request is required.");
       }
@@ -286,15 +259,11 @@ router.post(`${partners}/:dpId/invitation`, scope("fund"), rateLimit({
   res.status(invitationStatus === "SENT" ? 200 : 502).json({ success: invitationStatus === "SENT", invitationStatus });
 });
 
-function fundingError(error, req, res, next) {
+router.use((error, req, res, next) => {
   if (error instanceof WalletError) return res.status(error.status).json({ success: false, message: error.message });
   if (error.code === 11000) return res.status(409).json({ success: false, message: "Duplicate partner identity or funding reference." });
   console.error("Delivery funding failed:", error.name, error.code, Object.keys(error.errors || {}));
   res.status(503).json({ success: false, message: "Funding outcome unavailable. Check authorization and retry with the same key." });
-}
-router.use(fundingError);
-reviewer.use((req, res) => res.status(403).json({ message: "Funding review only." }));
-reviewer.use(fundingError);
+});
 
 module.exports = router;
-module.exports.reviewer = reviewer;

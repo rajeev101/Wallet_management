@@ -43,26 +43,7 @@ router.post("/login", rateLimit({
   message: { success: false, code: "LOGIN_RATE_LIMITED", message: "Too many login attempts. Please try again later." },
 }), login);
 
-if (process.env.DP_ACCOUNTS === "true" && process.env.DP_FUNDING === "true") {
-  const { activateReviewer } = require("../services/reviewerInvitation.service");
-  const { WalletError } = require("../services/walletPosting.service");
-  router.post("/reviewer/activate", rateLimit({
-    windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: "draft-7", legacyHeaders: false,
-    message: { message: "Too many setup attempts. Try again later." },
-  }), async (req, res) => {
-    res.set("Cache-Control", "private, no-store");
-    try {
-      await activateReviewer(req.body || {});
-      res.status(201).json({ success: true });
-    } catch (error) {
-      if (error instanceof WalletError) return res.status(error.status).json({ message: error.message });
-      console.error("Reviewer activation failed:", error.name, error.code);
-      res.status(503).json({ message: "Setup could not be confirmed. Try signing in before retrying." });
-    }
-  });
-}
-
-router.delete("/logout", authMiddleware.withFundingReviewer, logout);
+router.delete("/logout", authMiddleware, logout);
 
 router.post("/forgot-password", forgotPassword);
 
@@ -70,7 +51,7 @@ router.post("/verify-otp", verifyOtp);
 
 router.post("/reset-password", resetPassword);
 
-router.get("/profile", authMiddleware.withFundingReviewer, getProfile);
+router.get("/profile", authMiddleware, getProfile);
 
 router.put("/profile", authMiddleware, updateProfile);
 router.put("/password", authMiddleware, changePassword);

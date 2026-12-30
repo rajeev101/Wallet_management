@@ -29,13 +29,10 @@ const authMiddleware = async (
     );
 
     const user = await User.findById(decoded.userId).select("accountType vendorStatus authVersion accountVerificationStatus +deviceBinding");
-    if (!user || user.accountType === "delivery_partner") {
+    if (!user || ["delivery_partner", "dp_reviewer"].includes(user.accountType)) {
       return res.status(401).json({ message: "Session user no longer exists" });
     }
 
-    if (user.accountType === "dp_reviewer" && !req.allowFundingReviewer) {
-      return res.status(403).json({ success: false, message: "Funding review only." });
-    }
     if (user.accountType === "vendor" && user.vendorStatus !== "approved") {
       return res.status(403).json({
         success: false,
@@ -134,10 +131,6 @@ const verifyAdmin = async (req, res, next) => {
 };
 
 authMiddleware.verifyToken = authMiddleware;
-authMiddleware.withFundingReviewer = (req, res, next) => {
-  req.allowFundingReviewer = true;
-  return authMiddleware(req, res, next);
-};
 authMiddleware.verifyAdmin = verifyAdmin;
 authMiddleware.requireRoles = requireRoles;
 authMiddleware.requireVerifiedAccount = requireVerifiedAccount;

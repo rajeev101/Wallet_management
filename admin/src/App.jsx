@@ -3,8 +3,7 @@ import "./App.css";
 import AdminDashboardPage from "./page/AdminDashboardPage";
 import AdminLoginPage from "./page/AdminLoginPage";
 import AccessDeniedPage from "./page/AccessDeniedPage";
-import { getProfile, isAdminPortalRole, logoutSession } from "./api/auth";
-import DeliveryManagement from "./components/common/DeliveryManagement";
+import { getProfile } from "./api/auth";
 import { getClientUrl } from "./utils/clientUrl";
 
 const isClientRoute = () => /^\/(vendor|student|customer)(\/|$)/.test(window.location.pathname);
@@ -53,7 +52,7 @@ function App() {
       return "admin-login";
     }
 
-    return isAdminPortalRole(accountType) ? "admin-dashboard" : "denied";
+    return accountType === "admin" ? "admin-dashboard" : "denied";
   });
   const pageRef = useRef(page);
 
@@ -65,10 +64,10 @@ function App() {
     }
     getProfile(token).then(({ user }) => {
       if (!active) return;
-      if (!user || !["student", "customer", "vendor"].includes(user.accountType) && !isAdminPortalRole(user.accountType)) throw new Error("Invalid session");
+      if (!user || !["student", "customer", "vendor", "admin"].includes(user.accountType)) throw new Error("Invalid session");
       sessionStorage.setItem("cpacUser", JSON.stringify(user));
       sessionStorage.setItem("cpacUserType", user.accountType);
-      if (!isAdminPortalRole(user.accountType)) {
+      if (user.accountType !== "admin") {
         setAuthStatus("denied");
         const targetPath = getUserDashboardPath(user.accountType);
         window.location.assign(getClientUrl(targetPath));
@@ -101,7 +100,7 @@ function App() {
     }
 
     if (nextPage === "dashboard") {
-      if (isAdminPortalRole(accountType)) {
+      if (accountType === "admin") {
         resolvedPage = "admin-dashboard";
       } else {
         window.location.href = getClientUrl(getUserDashboardPath(accountType));
@@ -112,13 +111,13 @@ function App() {
     if (nextPage === "admin-dashboard") {
       if (!token) {
         resolvedPage = "admin-login";
-      } else if (!isAdminPortalRole(accountType)) {
+      } else if (accountType !== "admin") {
         window.location.assign(getClientUrl(getUserDashboardPath(accountType)));
         return;
       } else {
         try {
           const user = JSON.parse(sessionStorage.getItem("cpacUser") || "null");
-          if (isAdminPortalRole(user?.accountType)) setAuthStatus("authenticated");
+          if (user?.accountType === "admin") setAuthStatus("authenticated");
         } catch {
           resolvedPage = "admin-login";
         }
@@ -159,7 +158,7 @@ function App() {
     return <div role="status" aria-live="polite">Loading your account…</div>;
   }
 
-  if (authStatus === "denied" || (page === "admin-dashboard" && token && !isAdminPortalRole(accountType))) {
+  if (authStatus === "denied" || (page === "admin-dashboard" && token && accountType !== "admin")) {
     return <AccessDeniedPage setPage={navigate} />;
   }
 
@@ -169,21 +168,6 @@ function App() {
 
   switch (page) {
     case "admin-dashboard":
-      if (accountType === "dp_reviewer") {
-        const logout = () => {
-          void logoutSession(token).catch(error => console.error("Reviewer logout failed:", error.message));
-          sessionStorage.removeItem("cpacToken");
-          sessionStorage.removeItem("cpacUserType");
-          sessionStorage.removeItem("cpacUser");
-          setAuthStatus("unauthenticated");
-          navigate("admin-login");
-        };
-        return <main className="admin-main">
-          <button onClick={logout}>Logout</button>
-          <h1>Delivery funding review</h1>
-          <DeliveryManagement />
-        </main>;
-      }
       return <AdminDashboardPage setPage={navigate} />;
 
     case "denied":
