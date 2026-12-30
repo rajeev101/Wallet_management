@@ -66,11 +66,45 @@ test("partner funding and approval on a disposable replica", async t => {
     await call(maker, requests, { ...initial, amount: 1001 }, 409);
     const { funding } = await call(maker, requests, initial, 201);
     const command = { fundingId: funding._id, idempotencyKey: crypto.randomUUID() };
-    const password = randomSecret();
-    const reviewer = await User.create({
-      name: "Independent reviewer", email: "reviewer@example.test", accountType: "dp_reviewer",
-      password: await require("bcryptjs").hash(password, 4), dpAdminScopes: ["approve"],
+    const { inviteReviewer } = require("../src/services/reviewerInvitation.service");
+    const email = "reviewer@example.test";
+    const password = randomSecret().slice(0, 16);
+    const setup = "/auth/reviewer/activate";
+    let code;
+    await t.test("only a delivered, current reviewer invitation can create an approval-only identity", async () => {
+      await assert.rejects(inviteReviewer("maker@example.test"), { status: 409 });
+      mailer.sendMail = async message => {
+        code = message.text.match(/[a-f0-9]{64}/)[0];
+        throw new Error("Synthetic delivery failure");
+      };
+      await assert.rejects(inviteReviewer(email), /Synthetic delivery failure/);
+      await call("", setup, { email, code, password }, 400);
+      mailer.sendMail = async message => {
+        assert.equal(message.to.address, email);
+        code = message.text.match(/[a-f0-9]{64}/)[0];
+      };
+      await inviteReviewer(email);
+      const superseded = code;
+      await inviteReviewer(email);
+      await call("", setup, { email, code: superseded, password }, 400);
+      await call("", setup, { email: "other@example.test", code, password }, 400);
+      await call("", setup, { email, code, password: "short" }, 400);
+      await mongoose.model("ReviewerInvitation").updateOne({ _id: email }, { expiresAt: new Date(0) });
+      await call("", setup, { email, code, password }, 400);
+      assert.equal(await User.exists({ email }), null);
+      await inviteReviewer(email);
+      const payload = { email, code, password, accountType: "admin", dpAdminScopes: ["fund"] };
+      const attempts = await Promise.all([call("", setup, payload), call("", setup, payload)]);
+      assert.deepEqual(attempts.map(r => r.http).sort(), [201, 400]);
+      await call("", setup, payload, 400);
+      await assert.rejects(inviteReviewer(email), { status: 409 });
+      const created = await User.findOne({ email }).select("+dpAdminScopes").lean();
+      assert.deepEqual(created.dpAdminScopes, ["approve"]);
+      assert.equal(await require("../src/models/catalogSupport.model").AuditEvent.countDocuments({
+        actor: created._id, action: "DP_REVIEWER_ACTIVATED",
+      }), 1);
     });
+    const reviewer = await User.findOne({ email });
     const { token: review, user: reviewerProfile } = await call("", "/auth/login", {
       email: reviewer.email, password, accountType: "admin",
     }, 200);
