@@ -42,7 +42,7 @@ const userSchema = new mongoose.Schema(
 
     accountType: {
       type: String,
-      enum: ["student", "customer", "vendor", "admin"],
+      enum: ["student", "customer", "vendor", "admin", "delivery_partner"],
       default: "student",
     },
 
@@ -73,6 +73,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: "",
+      required: function () { return this.accountType === "delivery_partner"; },
+      validate: function (value) {
+        return this.accountType !== "delivery_partner" || /^\+[1-9]\d{7,14}$/.test(value);
+      },
     },
 
     profilePicture: {
@@ -108,6 +112,8 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
     authVersion: { type: Number, default: 0, min: 0 },
+    deliveryEligibilityVersion: { type: Number, select: false },
+    dpAdminScopes: { type: [{ type: String, enum: ["fund", "approve", "read", "dispatch", "manage"] }], default: undefined, select: false },
     deviceLockEnabled: { type: Boolean, default: true },
     deviceBinding: { type: deviceBindingSchema, default: null, select: false },
     deviceResetHistory: { type: [deviceResetSchema], default: [], select: false },
@@ -118,6 +124,10 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ accountType: 1, "deviceBinding.id": 1 });
+userSchema.index({ phone: 1 }, {
+  name: "unique_delivery_partner_phone", unique: true,
+  partialFilterExpression: { accountType: "delivery_partner" },
+});
 userSchema.index({ student_id: 1 }, { name: "unique_student_id", unique: true, collation: { locale: "en", strength: 2 }, partialFilterExpression: { accountType: "student", student_id: { $type: "string", $gt: "" } } });
 userSchema.index({ samagra_id: 1 }, { name: "unique_samagra_id", unique: true, collation: { locale: "en", strength: 2 }, partialFilterExpression: { accountType: "customer", samagra_id: { $type: "string", $gt: "" } } });
 userSchema.set("toObject", { transform: (document, result) => {

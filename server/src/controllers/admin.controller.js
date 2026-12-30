@@ -49,7 +49,7 @@ exports.getDashboardStats = async (req, res) => {
               },
               totalPayments: {
                 $sum: {
-                  $cond: [{ $eq: ["$type", "payment"] }, "$amount", 0],
+                  $cond: [{ $and: [{ $eq: ["$type", "payment"] }, { $ne: ["$purpose", "DP_VENDOR"] }] }, "$amount", 0],
                 },
               },
               totalRefunds: {
@@ -409,7 +409,7 @@ exports.addMoney = async (req, res) => {
 exports.getTransactions = async (req, res) => {
   try {
     const { vendorId } = req.query;
-    let queryObj = {};
+    let queryObj = { dpId: { $exists: false } };
 
     if (vendorId) {
       const wallet = await Wallet.findOne({ owner: vendorId });
@@ -420,6 +420,7 @@ exports.getTransactions = async (req, res) => {
         });
       }
       queryObj = {
+        dpId: { $exists: false },
         $or: [{ fromWallet: wallet._id }, { toWallet: wallet._id }],
       };
     }

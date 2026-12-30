@@ -12,6 +12,7 @@
     "order:seed:local": "node src/seedLocalOrder.js",
     "test:order": "node --test test/order-catalog.test.js test/checkout.test.js",
     "test:devices": "node --test test/device-binding.test.js",
+    "test:dp": "node --test test/delivery-partner.test.js",
     "test:explore": "node --test test/explore.test.js",
     "test:replica": "node --test test/replica-rehearsal.test.js"
   },

@@ -7,8 +7,10 @@ exports.registerDevice = async (req, res) => {
     return res.status(400).json({ success: false, message: "A valid Expo push token and platform are required" });
   }
   try {
-    await PushDevice.findOneAndUpdate({ token }, {
-      $set: { owner: req.user.userId, platform, authVersion: req.authSession?.authVersion || 0, expiresAt: req.authExpiresAt || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+    await PushDevice.findOneAndUpdate({ token, partnerSession: req.dp ? { $exists: true } : { $exists: false } }, {
+      $set: { owner: req.user.userId, platform, authVersion: req.authSession?.authVersion || 0,
+        ...(req.dp ? { partnerSession: req.dp.familyId } : {}),
+        expiresAt: req.authExpiresAt || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
     }, { upsert: true, runValidators: true });
     return res.json({ success: true });
   } catch (error) {

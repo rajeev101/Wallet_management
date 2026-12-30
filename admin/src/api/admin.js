@@ -36,6 +36,8 @@ const request = async (path, payload, options = {}) => {
 };
 
 export const getAdminStats = () => request("/admin/stats");
+export const deliveryEnabled = import.meta.env.VITE_DP_ENABLED === "true";
+export const deliveryRequest = (path, body) => request(`/admin/${path}`, body, { method: body ? "POST" : "GET" });
 
 export async function getOrderCatalog() {
   const [{ categories }, { products, variants }, { inventory }] = await Promise.all(

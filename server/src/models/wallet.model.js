@@ -15,7 +15,7 @@ const walletSchema = new mongoose.Schema(
     },
     ownerType: {
       type: String,
-      enum: ["student", "customer", "vendor", "admin"],
+      enum: ["student", "customer", "vendor", "admin", "delivery_partner"],
       required: true,
     },
     status: {

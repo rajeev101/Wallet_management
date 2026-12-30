@@ -17,13 +17,16 @@ const notificationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    eventKey: String,
+    hiddenAt: Date,
     type: {
       type: String,
-      enum: ["wallet_request", "wallet_status", "payment"],
+      enum: ["wallet_request", "wallet_status", "payment", "delivery"],
       required: true,
     },
   },
   { timestamps: true }
 );
 
+notificationSchema.index({ eventKey: 1 }, { unique: true, partialFilterExpression: { eventKey: { $type: "string" } } });
 module.exports = mongoose.model("Notification", notificationSchema);

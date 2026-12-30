@@ -3,12 +3,13 @@ const mongoose = require("mongoose");
 
 exports.getNotifications = async (req, res) => {
   try {
-    const notifications = await Notification.find({ recipient: req.user.userId })
+    const notifications = await Notification.find({ recipient: req.user.userId, hiddenAt: null }).select("-eventKey")
       .sort({ createdAt: -1 })
       .limit(100);
 
     const unreadCount = await Notification.countDocuments({
       recipient: req.user.userId,
+      hiddenAt: null,
       isRead: { $ne: true },
     });
     res.status(200).json({ success: true, notifications, unreadCount });
@@ -28,7 +29,7 @@ exports.markNotificationsRead = async (req, res) => {
       { recipient: req.user.userId, _id: { $in: ids }, isRead: { $ne: true } },
       { $set: { isRead: true } }
     );
-    const unreadCount = await Notification.countDocuments({ recipient: req.user.userId, isRead: { $ne: true } });
+    const unreadCount = await Notification.countDocuments({ recipient: req.user.userId, hiddenAt: null, isRead: { $ne: true } });
     res.status(200).json({ success: true, unreadCount });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -37,7 +38,9 @@ exports.markNotificationsRead = async (req, res) => {
 
 exports.clearNotifications = async (req, res) => {
   try {
-    await Notification.deleteMany({ recipient: req.user.userId });
+    await Notification.updateMany({ recipient: req.user.userId, type: "delivery", hiddenAt: null },
+      { $set: { hiddenAt: new Date(), isRead: true } });
+    await Notification.deleteMany({ recipient: req.user.userId, type: { $ne: "delivery" } });
     res.status(200).json({ success: true, message: "Notifications cleared successfully" });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

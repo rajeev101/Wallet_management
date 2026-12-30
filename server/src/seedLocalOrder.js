@@ -45,13 +45,13 @@ async function run() {
       }
       const policy = await new OrderPolicy({
         parentId: parent._id, merchantId: merchant._id, updatedBy: admin._id, acceptingOrders: true, walletEnabled: true,
-        quoteSeconds: 300, zones: [{ code: "demo", pincodes: ["452001"], fee: 0 }],
+        quoteSeconds: 300, zones: [{ code: "demo", pincodes: require("../../shared/orderPincodes.json"), fee: 0 }],
       }).save({ session });
       await AuditEvent.create([{ targetType: "OrderPolicy", targetId: policy._id, action: "create",
         actor: admin._id, reason: "Local demo checkout setup via seedLocalOrder", changes: { after: policy.toObject() },
         revision: policy.version }], { session });
     }, { writeConcern: { w: "majority" } });
-    console.log("Local wallet-only demo policy created for 452001. No cart or balance changed.");
+    console.log("Local wallet-only demo policy created for the supported PIN codes. No cart or balance changed.");
   }
 }
 

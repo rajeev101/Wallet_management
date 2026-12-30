@@ -23,6 +23,10 @@ const PORT =
 
 const startServer = async () => {
   await connectDB();
+  if (process.env.DP_ACCOUNTS === "true") {
+    const { Partner, Grant } = require("./models/deliveryPartner.model");
+    await Promise.all([Partner.init(), Grant.init(), require("./models/fundingAuthorization.model").init()]);
+  }
   await require("./models/user.model").init().catch(() => { throw new Error("User identity indexes could not be created. Resolve duplicate Student/Samagra IDs before starting the API."); });
   await bootstrapAdmin();
   const repairedWallets = await ensureUserWallets();
@@ -42,6 +46,22 @@ const startServer = async () => {
   const { Order, Checkout, CustomerAddress } = require("./models/order.model");
   await Promise.all([Order.init(), Checkout.init(), CustomerAddress.init()]);
   await require("./services/walletPosting.service").initializeLedger();
+  if (process.env.DP_ASSIGNMENT === "true") {
+    const models = require("./models/deliveryAssignment.model");
+    await Promise.all([...Object.values(models), require("./models/notification.model"), require("./models/pushDelivery.model")]
+      .map(model => model.init()));
+    const { expireOffers } = require("./services/deliveryAssignment.service");
+    const sweep = async () => {
+      try { await expireOffers(); }
+      catch (error) { console.error("Delivery offer expiry failed:", error.name, error.code); }
+      if (process.env.DP_QR === "true") {
+        try { await require("./services/deliveryQr.service").expireRequests(); }
+        catch (error) { console.error("Delivery request expiry failed:", error.name, error.code); }
+      }
+      setTimeout(sweep, 30000).unref();
+    };
+    void sweep();
+  }
   startPushWorker();
   app.listen(PORT, () => {
     console.log(

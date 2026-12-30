@@ -229,6 +229,56 @@ test("Admin reset excludes stale push-device registrations without sending to Ex
   } finally { Expo.prototype.sendPushNotificationsAsync = originalSend; }
 });
 
+test("a delayed push receipt does not resend an accepted notification", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDevice = require("../src/models/pushDevice.model");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const user = await createUser();
+  const token = `ExponentPushToken[${crypto.randomUUID()}]`;
+  await PushDevice.create({ owner: user._id, token, platform: "android", expiresAt: new Date(Date.now() + 3600000) });
+  const job = await PushDelivery.create({ eventKey: crypto.randomUUID(), recipient: user._id,
+    transactionId: new mongoose.Types.ObjectId(), title: "Wallet", body: "Test update" });
+  const receipt = crypto.randomUUID();
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async () => [{ status: "ok", id: receipt }]);
+  const check = t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async () => ({}));
+  await runPushWorkerOnce();
+  assert.equal(send.mock.calls[0].arguments[0][0].to, token);
+  await PushDelivery.updateOne({ _id: job._id }, { nextAttemptAt: new Date(0) });
+  await runPushWorkerOnce();
+  assert.equal((await PushDelivery.findById(job._id)).tickets[0].receiptId, receipt);
+  check.mock.mockImplementation(async () => ({ [receipt]: { status: "ok" } }));
+  await PushDelivery.updateOne({ _id: job._id }, { nextAttemptAt: new Date(0) });
+  await runPushWorkerOnce();
+  assert.equal(check.mock.callCount(), 2);
+  assert.equal(send.mock.callCount(), 1);
+  assert.equal((await PushDelivery.findById(job._id)).tickets.length, 0);
+});
+
+test("reading a delivery twice preserves other unread messages and other recipients' inboxes", async () => {
+  const Notification = require("../src/models/notification.model");
+  const student = await createUser();
+  const customer = await createUser("customer");
+  const { body: { token } } = await login(student, device());
+  const [accepted, delivered, other] = await Notification.create([
+    { recipient: student._id, type: "delivery", text: "Accepted", eventKey: crypto.randomUUID() },
+    { recipient: student._id, type: "delivery", text: "Delivered", eventKey: crypto.randomUUID() },
+    { recipient: customer._id, type: "delivery", text: "Customer order", eventKey: crypto.randomUUID() },
+  ]);
+  const inbox = () => request("/auth/notifications", { token });
+  assert.equal((await inbox()).body.unreadCount, 2);
+  for (let n = 0; n < 2; n++) {
+    const result = await request("/auth/notifications/read", {
+      method: "PUT", token, body: { ids: [accepted._id, other._id] },
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.unreadCount, 1);
+  }
+  const rows = (await inbox()).body.notifications;
+  assert.deepEqual(rows.filter(row => !row.isRead).map(row => row._id), [String(delivered._id)]);
+  assert.equal((await Notification.findById(other._id)).isRead, false);
+});
+
 test("login throttles repeated invalid credentials without issuing a token", async () => {
   let last;
   for (let attempt = 0; attempt < 35; attempt += 1) {

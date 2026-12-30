@@ -107,7 +107,9 @@ async function reconcile() {
   return atomic(async session => {
     const wallets = await Wallet.find().session(session).lean();
     const balances = new Map(wallets.map(w => [String(w._id), 0n]));
-    const transactions = await Transaction.find({ journaled: true }).select("amount type status fromWallet toWallet").session(session).lean();
+    const transactions = await Transaction.find({ journaled: true })
+      .select("amount type status fromWallet toWallet dpId purpose fundingId createdBy currency orderId assignmentId merchantId attemptId")
+      .session(session).lean();
     const missing = new Map(transactions.map(t => [String(t._id), t]));
     const issues = [];
     const legacyCompleted = await Transaction.countDocuments({ status: "completed", journaled: { $ne: true } }).session(session);
@@ -152,6 +154,8 @@ async function reconcile() {
     for (const w of wallets) {
       if (balances.get(String(w._id)) !== paise(w.balance)) issues.push(`Balance mismatch ${w._id}`);
     }
+    await require("./deliveryFunding.service").checkFunding(session, wallets, transactions, issues);
+    await require("./reconcilePurchases")(session, wallets, transactions, issues);
     return { wallets: wallets.length, postings: transactions.length, issues };
   });
 }
@@ -189,4 +193,12 @@ async function command(req, res, fields, work, status = 200) {
   }
 }
 
-module.exports = { WalletError, atomic, command, activeWallet, initializeLedger, post, reconcile };
+async function verifyTransfer(transaction, session) {
+  const posted = await Journal.exists({
+    _id: String(transaction._id), debit: String(transaction.fromWallet),
+    credit: String(transaction.toWallet), amount: transaction.amount,
+  }).session(session);
+  if (!posted) throw new WalletError(409, "Payment posting could not be verified.");
+}
+
+module.exports = { WalletError, atomic, command, execute, activeWallet, initializeLedger, post, reconcile, verifyTransfer };

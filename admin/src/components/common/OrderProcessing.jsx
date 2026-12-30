@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import deliverySlots from "../../../../shared/deliverySlots.json";
 import { getOrder, getOrders, saveOrderRecord } from "../../api/admin";
 import "./ExploreManagement.css";
 import "./OrderManagement.css";
@@ -45,16 +46,17 @@ function Details({ orderNo, close }) {
     {order && <>
       <article>
         <h3>{order.status} · {order.paymentStatus} · ₹{order.totals.payable}</h3>
-        {order.paymentId ? <p>Transaction: {order.paymentId}</p> : <p>No payment taken. Stock not reserved.</p>}
+        {order.preferredSlot && <p>Preferred delivery: {deliverySlots[order.preferredSlot]} IST</p>}
+        {order.paymentId ? <p>Transaction: {order.paymentId}</p> : order.workflow ? <p>Customer payment pending.</p> : <p>No payment taken. Stock not reserved.</p>}
         {order.items.map(line => <p key={line.variantId}>{line.productName} · {line.sku} · {line.packSize} {line.unit} · {line.quantity} × ₹{line.unitPrice} = ₹{line.lineTotal}</p>)}
         <strong>Subtotal ₹{order.totals.subtotal} · Delivery ₹{order.totals.deliveryCharge}</strong>
       </article>
       <article>
         <h3>{address.recipientName} · {address.mobile}</h3>
         <p>{[address.house, address.streetArea, address.landmark, address.city, address.state, address.pincode].filter(Boolean).join(", ")}</p>
-        {order.history.map(event => <p key={event.status}>{event.status} · {new Date(event.at).toLocaleString()}</p>)}
+        {order.history.map(event => <p key={event.status}>{event.status} · {new Date(event.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>)}
       </article>
-      {order.paymentStatus === "PAID" && next[order.status] && <form onSubmit={advance}>
+      {!order.workflow && order.paymentStatus === "PAID" && next[order.status] && <form onSubmit={advance}>
         <fieldset disabled={busy}>
           <legend>Update order</legend>
           <label>Reason for change<input required name="reason" maxLength={250} /></label>
@@ -102,7 +104,8 @@ export default function OrderProcessing() {
       {page?.orders.length === 0 && <p>No matching orders.</p>}
       {page?.orders.map(order => <article key={order.orderNo}>
         <h3>{order.orderNo} · {order.status}</h3>
-        <p>{new Date(order.createdAt).toLocaleString()} · {order.paymentStatus} · ₹{order.totals.payable}</p>
+        {order.preferredSlot && <p>Preferred delivery: {deliverySlots[order.preferredSlot]} IST</p>}
+        <p>{new Date(order.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {order.paymentStatus} · ₹{order.totals.payable}</p>
         <button onClick={() => setSelected(order.orderNo)}>View order</button>
       </article>)}
       {page?.more && <button onClick={() => load({ ...filters, before: page.orders.at(-1)._id })}>Older orders</button>}

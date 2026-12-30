@@ -1,4 +1,5 @@
 const { Schema, model } = require("mongoose");
+const deliverySlots = require("../../../shared/deliverySlots.json");
 const ref = name => ({ type: Schema.Types.ObjectId, ref: name, required: true, immutable: true });
 const text = { type: String, required: true, trim: true, maxlength: 150 };
 const count = { type: Number, required: true, validate: Number.isSafeInteger, min: 0 };
@@ -16,16 +17,18 @@ const line = new Schema({
   productId: ref("OrderProduct"), variantId: ref("OrderVariant"), sku: String, productName: String,
   imageKey: String, packSize: count, unit: String, quantity: { ...count, min: 1, max: 99 },
   priceVersion: count, productVersion: count, unitPrice: count, lineTotal: count,
-}, { _id: false });
+}, { _id: false, versionKey: false });
 const totals = new Schema({
   currency: { type: String, enum: ["INR"], required: true }, subtotal: count,
   deliveryCharge: count, payable: { ...count, min: 1 },
-}, { _id: false });
+}, { _id: false, versionKey: false });
 const snapshot = {
+  preferredSlot: { type: String, enum: Object.keys(deliverySlots), immutable: true },
+  workflow: { type: String, enum: ["DP_V1"], immutable: true },
   buyerId: ref("User"), merchantId: ref("User"),
   items: { type: [line], immutable: true, validate: items => items.length > 0 && items.length <= 50 },
   totals: { type: totals, required: true, immutable: true },
-  delivery: { type: new Schema({ ...addressFields, sourceAddressId: ref("CustomerAddress"), zoneCode: text }, { _id: false }),
+  delivery: { type: new Schema({ ...addressFields, sourceAddressId: ref("CustomerAddress"), zoneCode: text }, { _id: false, versionKey: false }),
     required: true, immutable: true },
 };
 const quote = new Schema({
@@ -39,13 +42,16 @@ quote.index({ expiresAt: 1 });
 const statuses = ["PLACED", "CONFIRMED", "PROCESSING", "DELIVERED"];
 const order = new Schema({
   ...snapshot, orderNo: { ...text, immutable: true, unique: true },
+  deliveryFrom: { type: Date, immutable: true },
   checkoutId: { ...ref("Checkout"), unique: true },
   paymentId: { ...ref("Transaction"), required: false },
   paymentMethod: { type: String, immutable: true, enum: ["WALLET"] },
   paymentStatus: { type: String, enum: ["UNPAID", "PAID"], required: true,
     default: function () { return this.paymentId ? "PAID" : "UNPAID"; } },
-  status: { type: String, enum: statuses, default: "PLACED" },
-  history: [{ _id: false, status: { type: String, enum: statuses, required: true }, actorId: ref("User"), at: { type: Date, default: Date.now } }],
+  status: { type: String, enum: [...statuses, "CANCELLED"], default: "PLACED" },
+  history: [new Schema({
+    status: { type: String, enum: [...statuses, "CANCELLED"], required: true }, actorId: ref("User"), at: { type: Date, default: Date.now },
+  }, { _id: false, versionKey: false })],
 }, options);
 order.index({ paymentId: 1 }, { name: "unique_order_payment", unique: true, partialFilterExpression: { paymentId: { $type: "objectId" } } });
 order.index({ buyerId: 1, createdAt: -1, _id: -1 });

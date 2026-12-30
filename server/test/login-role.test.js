@@ -23,7 +23,7 @@ const withLoginStubs = async ({ accountType, password = "correct-password", body
   const originalFindOne = User.findOne;
   const originalWalletFindOne = Wallet.findOne;
   const originalCompare = bcrypt.compare;
-  User.findOne = async ({ email }) => email === "known@example.test" ? {
+  User.findOne = ({ email }) => ({ select: async () => email === "known@example.test" ? {
     _id: `${accountType}-id`,
     email,
     name: "Test Account",
@@ -33,7 +33,7 @@ const withLoginStubs = async ({ accountType, password = "correct-password", body
     toObject() {
       return { _id: this._id, email: this.email, name: this.name, password: this.password, accountType: this.accountType };
     },
-  } : null;
+  } : null });
   Wallet.findOne = async () => ({ balance: 10 });
   bcrypt.compare = async (candidate) => candidate === password;
 
@@ -78,7 +78,7 @@ test("student and customer invalid passwords are rejected", async () => {
 
 test("unknown email is rejected", async () => {
   const originalFindOne = User.findOne;
-  User.findOne = async () => null;
+  User.findOne = () => ({ select: async () => null });
   try {
     const res = createResponse();
     await login({ body: { email: "unknown@example.test", password: "anything" } }, res);

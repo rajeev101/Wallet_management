@@ -2,6 +2,27 @@ import type { AdminStats, LoginResult, Notification, ProfileResult, RequestResul
 import { HttpClient } from './http';
 import type { MobileLoginDevice } from './installationIdentity';
 
+export interface DeliveryPaymentPreview {
+  requestId: string;
+  orderNo: string;
+  partnerName: string;
+  partnerCode: string;
+  amount: number;
+  currency: 'INR';
+  purpose: 'DELIVERY_COLLECTION';
+  expiresAt: string;
+  paymentEnabled: boolean;
+}
+
+export type DeliveryPaymentResult = {
+  orderNo: string;
+  paymentStatus: 'UNPAID';
+} | {
+  orderNo: string;
+  paymentStatus: 'PAID';
+  transaction: { _id: string; amount: number; currency: 'INR'; status: 'completed'; purpose: 'DP_COLLECTION'; createdAt: string };
+};
+
 export interface ExploreCard {
   code: string;
   displayName: string;
@@ -33,16 +54,20 @@ export interface AddressFields {
   state: string; pincode: string; landmark?: string; type: 'HOME' | 'OFFICE' | 'OTHER';
 }
 export interface Address extends AddressFields { _id: string; version: number }
+export type DeliverySlot = keyof typeof import('../../../shared/deliverySlots.json');
 interface OrderSnapshot {
+  preferredSlot?: DeliverySlot;
   _id: string;
   delivery: AddressFields;
   items: { variantId: string; productName: string; quantity: number; unitPrice: number; packSize: number; unit: string; lineTotal: number }[];
   totals: { subtotal: number; deliveryCharge: number; payable: number };
 }
 export interface OrderReview {
-  quote: OrderSnapshot & { expiresAt: string }; balance: number; merchant: string;
+  quote: OrderSnapshot & { expiresAt: string; workflow?: 'DP_V1' }; balance: number; merchant: string;
 }
 export interface OrderSummary {
+  preferredSlot?: DeliverySlot;
+  deliveryFrom?: string;
   paymentStatus: 'UNPAID' | 'PAID';
   _id: string; orderNo: string; createdAt: string; status: 'PLACED' | 'CONFIRMED' | 'PROCESSING' | 'DELIVERED';
   totals: OrderSnapshot['totals'];
@@ -67,13 +92,17 @@ export class WalletApi {
   saveAddress = (fields: AddressFields, existing?: Address) => this.http.request<{ address: Address }>(
     existing ? `/order/addresses/${existing._id}` : '/order/addresses', existing ? 'PUT' : 'POST', { ...fields, version: existing?.version });
   removeAddress = (address: Address) => this.http.request<{ address: Address }>(`/order/addresses/${address._id}`, 'DELETE', { version: address.version });
-  reviewOrder = (cartVersion: number, address: Address) => this.http.request<OrderReview>('/order/checkout', 'POST',
-    { cartVersion, addressId: address._id, addressVersion: address.version });
+  reviewOrder = (cartVersion: number, address: Address, partnerDelivery = false, preferredSlot?: DeliverySlot) =>
+    this.http.request<OrderReview>('/order/checkout', 'POST',
+      { cartVersion, addressId: address._id, addressVersion: address.version, preferredSlot, ...(partnerDelivery && { workflow: 'DP_V1' }) });
   placeOrder = (checkoutId: string) => this.http.request<{ orderNo: string; paymentStatus: 'UNPAID'; replayed?: boolean }>(
     '/order/orders', 'POST', { checkoutId });
   orders = (before?: string) => this.http.request<{ orders: OrderSummary[]; more: boolean }>(
     `/order/orders${before ? `?before=${encodeURIComponent(before)}` : ''}`);
-  orderReceipt = (orderNo: string) => this.http.request<{ order: OrderReceipt }>(`/order/orders/${encodeURIComponent(orderNo)}`);
+  orderReceipt = (orderNo: string) => this.http.request<{
+    order: OrderReceipt;
+    deliveryPartner?: { name?: string; state: string } | null;
+  }>(`/order/orders/${encodeURIComponent(orderNo)}`);
   login = (email: string, password: string, accountType: Role, device?: MobileLoginDevice) => this.http.request<LoginResult>('/auth/login', 'POST', { email, password, ...(accountType === 'admin' || accountType === 'vendor' ? { accountType } : {}), ...(device ? { clientType: 'mobile', device } : {}) }, false);
   logout = () => this.http.request<Result>('/auth/logout', 'DELETE');
   signup = (payload: unknown) => this.http.request<ProfileResult>('/auth/signup', 'POST', payload, false);
@@ -89,6 +118,10 @@ export class WalletApi {
   transactions = () => this.http.request<TransactionResult>('/auth/transactions');
   vendors = () => this.http.request<Result & { vendors: User[] }>('/auth/vendors');
   vendor = (id: string) => this.http.request<Result & { vendor: User }>(`/auth/vendors/${encodeURIComponent(id)}`);
+  previewDelivery = (code: string) => this.http.request<DeliveryPaymentPreview>('/order/delivery-payments/preview', 'POST', { code });
+  confirmDelivery = (code: string, requestId: string) => this.http.request<DeliveryPaymentResult>(
+    '/order/delivery-payments/confirm', 'POST', { code, requestId, confirmed: true, idempotencyKey: `delivery-${requestId}` });
+  deliveryPayment = (orderNo: string) => this.http.request<DeliveryPaymentResult>(`/order/orders/${encodeURIComponent(orderNo)}/payment`);
   notifications = () => this.http.request<Result & { notifications: Notification[]; unreadCount?: number }>('/auth/notifications');
   markNotificationsRead = (ids: string[]) => this.http.request<Result & { unreadCount: number }>('/auth/notifications/read', 'PUT', { ids });
   clearNotifications = () => this.http.request<Result>('/auth/notifications', 'DELETE');

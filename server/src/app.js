@@ -32,6 +32,10 @@ app.use(
 
 app.use(express.json({ limit: "5mb" }));
 
+if (process.env.DP_ACCOUNTS === "true") {
+  app.use("/api/v1/dp", require("./routes/deliveryPartner.routes"));
+}
+
 const explore = require("./controllers/explore.controller");
 const auth = require("./middlewares/auth.middleware");
 app.get("/api/v1/explore/categories", auth.verifyToken, auth.requireRoles("student", "customer"), explore.list);

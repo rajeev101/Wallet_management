@@ -3,12 +3,17 @@ const { isDeepStrictEqual } = require("node:util");
 const { WalletError, atomic, activeWallet } = require("../services/walletPosting.service");
 const { parseWholeAmount, validateStudentId, validationError } = require("../../../shared/validation.mjs");
 const { Order, Checkout, CustomerAddress, statuses, addressFields } = require("../models/order.model");
-const { OrderInventory, OrderMovement, OrderPolicy } = require("../models/orderCatalog.model");
+const { OrderPolicy } = require("../models/orderCatalog.model");
+const deliverReservedStock = require("../services/deliverReservedStock");
 const { AuditEvent } = require("../models/catalogSupport.model");
 const Explore = require("../models/exploreCategory.model");
 const Cart = require("../models/cart.model");
 const User = require("../models/user.model");
 const { currentItems } = require("./buyerOrder.controller");
+const { nextIndiaMidnight } = require("../services/deliverySchedule");
+const { deliveryWorkflowEnabled } = require("../services/deliveryAssignment.service");
+const deliverySlots = require("../../../shared/deliverySlots.json");
+const orderPincodes = require("../../../shared/orderPincodes.json");
 
 function check(condition, message, status = 409) {
   if (!condition) throw new WalletError(status, message);
@@ -17,6 +22,10 @@ const validId = value => typeof value === "string" && /^[a-f0-9]{24}$/.test(valu
 const addressKeys = Object.keys(addressFields);
 const addressData = row => Object.fromEntries(addressKeys.filter(key => row[key] != null).map(key => [key, row[key]]));
 const stale = "Checkout changed. Refresh your cart and review again.";
+
+function checkPincode(pincode) {
+  check(orderPincodes.includes(pincode), `Delivery is limited to PIN codes ${orderPincodes.join(", ")}.`, 400);
+}
 
 exports.addresses = async (req, res) => {
   const addresses = await CustomerAddress.find({ ownerId: req.user.userId, archivedAt: null })
@@ -36,6 +45,7 @@ exports.saveAddress = async (req, res) => {
     check(Object.keys(fields).every(key => addressKeys.includes(key) && typeof fields[key] === "string"),
       "Invalid address fields.", 400);
     address.set(fields);
+    checkPincode(address.pincode);
   }
   await address.save();
   res.status(id ? 200 : 201).json({ address });
@@ -54,6 +64,7 @@ async function review(buyerId, cartVersion, addressId, addressVersion, session) 
   const address = await CustomerAddress.findOne({ _id: addressId, ownerId: buyerId, archivedAt: null }).session(session).lean();
   check(address, "Delivery address not found.", 404);
   check(address.version === addressVersion, "Delivery address changed. Select it again.");
+  checkPincode(address.pincode);
   const policy = await OrderPolicy.findOne({ parentId: parent._id, acceptingOrders: true, walletEnabled: true }).session(session);
   check(policy, "Wallet checkout is not enabled.");
   const zone = policy.zones.find(z => z.pincodes.includes(address.pincode));
@@ -86,42 +97,34 @@ async function review(buyerId, cartVersion, addressId, addressVersion, session) 
     cartId: cart._id, cartVersion, addressVersion, items, totals: { currency: "INR", subtotal, deliveryCharge, payable },
     delivery: { ...addressData(address), sourceAddressId: address._id, zoneCode: zone.code },
   };
-  return { snapshot, cart, payer, merchant, seconds: policy.quoteSeconds };
+  return { snapshot, cart, payer, merchant, seconds: policy.quoteSeconds, deliveryMode: policy.deliveryMode };
+}
+
+function checkDelivery(reviewed, buyerId) {
+  check(deliveryWorkflowEnabled() && process.env.DP_NEW_ORDERS === "true" &&
+    process.env.DP_PILOT_BUYERS?.split(",").includes(String(buyerId)) && reviewed.deliveryMode === "DP_V1" &&
+    reviewed.snapshot.totals.deliveryCharge === 0, "Delivery partner checkout is unavailable.");
 }
 
 exports.quote = async (req, res) => {
-  const { cartVersion, addressId, addressVersion } = req.body || {};
+  const { cartVersion, addressId, addressVersion, preferredSlot } = req.body || {};
+  check(preferredSlot === undefined || (typeof preferredSlot === "string" && Object.hasOwn(deliverySlots, preferredSlot)),
+    "Choose one valid delivery preference or leave it blank.", 400);
   check(validId(addressId) && Number.isSafeInteger(cartVersion) && Number.isSafeInteger(addressVersion),
     "Choose a saved address and current cart.", 400);
   const result = await atomic(async session => {
-    const { snapshot, payer, merchant, seconds } = await review(req.user.userId, cartVersion, addressId, addressVersion, session);
-    const quote = await new Checkout({ ...snapshot, expiresAt: new Date(Date.now() + seconds * 1000) }).save({ session });
+    const reviewed = await review(req.user.userId, cartVersion, addressId, addressVersion, session);
+    const { snapshot, payer, merchant, seconds } = reviewed;
+    if (req.body.workflow !== undefined) {
+      check(req.body.workflow === "DP_V1", "Invalid delivery workflow.", 400);
+      checkDelivery(reviewed, req.user.userId);
+      snapshot.workflow = "DP_V1";
+    }
+    const quote = await new Checkout({ ...snapshot, preferredSlot, expiresAt: new Date(Date.now() + seconds * 1000) }).save({ session });
     return { quote, balance: payer.balance, merchant: merchant.name };
   });
   res.status(201).json(result);
 };
-
-async function deliverReservedStock(order, actorId, session) {
-  const type = "SALE";
-  const sorted = [...order.items].sort((a, b) => String(a.variantId).localeCompare(String(b.variantId)));
-  for (const { variantId, quantity } of sorted) {
-    const stock = await OrderInventory.findOne({ variantId }).session(session);
-    check(stock && stock.reserved >= quantity, "Insufficient stock for this order.");
-    const deltaOnHand = -quantity;
-    const deltaReserved = -quantity;
-    const deltaSold = quantity;
-    stock.onHand += deltaOnHand;
-    stock.reserved += deltaReserved;
-    stock.sold += deltaSold;
-    stock.updatedBy = actorId;
-    await stock.save({ session });
-    await new OrderMovement({
-      inventoryId: stock._id, sequence: stock.version, orderId: order._id, actorId, type,
-      operationKey: `${order.orderNo}-${type}`, reason: `Order ${order.orderNo}`,
-      deltaOnHand, deltaReserved, deltaSold, after: { onHand: stock.onHand, reserved: stock.reserved, sold: stock.sold },
-    }).save({ session });
-  }
-}
 
 exports.place = async (req, res) => {
   const { checkoutId } = req.body || {};
@@ -133,12 +136,14 @@ exports.place = async (req, res) => {
     check(quote, "Checkout not found.", 404);
     if (quote.consumedAt) {
       const existing = await Order.findOne({ checkoutId, buyerId }).session(session);
-      check(existing && !existing.paymentId, "Checkout already used. Check My orders.");
-      return { orderNo: existing.orderNo, paymentStatus: existing.paymentStatus, replayed: true };
+      check(existing && (existing.workflow === "DP_V1" || !existing.paymentId), "Checkout already used. Check My orders.");
+      return { orderNo: existing.orderNo, paymentStatus: existing.paymentStatus, deliveryFrom: existing.deliveryFrom, replayed: true };
     }
     check(quote.expiresAt.getTime() > Date.now(), "Checkout expired. Review again.");
-    const { snapshot, payer, cart } = await review(buyerId, quote.cartVersion,
+    const reviewed = await review(buyerId, quote.cartVersion,
       quote.delivery.sourceAddressId, quote.addressVersion, session);
+    const { snapshot, payer, cart } = reviewed;
+    if (quote.workflow === "DP_V1") checkDelivery(reviewed, buyerId);
     const original = quote.toObject();
     const current = new Checkout(snapshot).toObject();
     check(Object.keys(snapshot).every(key => isDeepStrictEqual(original[key], current[key])), stale);
@@ -149,9 +154,12 @@ exports.place = async (req, res) => {
     await quote.save({ session });
     cart.items = [];
     await cart.save({ session });
-    const order = await new Order({ orderNo, buyerId, merchantId, items, totals, delivery, checkoutId,
+    const order = await new Order({ orderNo, buyerId, merchantId, items, totals, delivery, checkoutId, workflow: quote.workflow,
+      preferredSlot: quote.preferredSlot,
+      createdAt: quote.consumedAt, deliveryFrom: quote.workflow === "DP_V1" ? nextIndiaMidnight(quote.consumedAt) : undefined,
       history: [{ status: "PLACED", actorId: buyerId }] }).save({ session });
-    return { orderNo, paymentStatus: order.paymentStatus };
+    if (order.workflow === "DP_V1") await require("../services/deliveryAssignment.service").createDelivery(order, session);
+    return { orderNo, paymentStatus: order.paymentStatus, deliveryFrom: order.deliveryFrom };
   });
   res.status(201).json(result);
 };
@@ -171,15 +179,27 @@ exports.list = async (req, res) => {
     check(validId(req.query.before), "Invalid cursor.", 400);
     filter._id = { $lt: req.query.before };
   }
-  const orders = await Order.find(filter).select("orderNo status createdAt totals version paymentStatus paymentId").sort({ _id: -1 }).limit(31);
+  const orders = await Order.find(filter).select("orderNo status createdAt deliveryFrom preferredSlot totals version paymentStatus paymentId workflow").sort({ _id: -1 }).limit(31);
   res.json({ orders: orders.slice(0, 30), more: orders.length > 30 });
 };
 
 exports.detail = async (req, res) => {
   const filter = { orderNo: req.params.orderNo };
   if (req.user.accountType !== "admin") filter.buyerId = req.user.userId;
-  const order = await Order.findOne(filter).select("-history.actorId -buyerId -merchantId -checkoutId");
+  const order = (await Order.findOne(filter).select("-history.actorId -merchantId -checkoutId"))?.toObject();
   check(order, "Order not found.", 404);
+  if (order.workflow === "DP_V1" && order.paymentStatus === "PAID") {
+    const payment = await require("../services/deliveryPayment.service").verifiedReceipt(order, null);
+    order.paymentId = payment._id;
+    order.paymentMethod = "WALLET";
+  }
+  delete order.buyerId;
+  if (order.workflow === "DP_V1") {
+    const { Assignment } = require("../models/deliveryAssignment.model");
+    const current = await Assignment.findOne({ orderId: order._id,
+      ...(order.status === "DELIVERED" ? { state: "COMPLETED" } : { isOpen: true }) }).populate("dpId", "name");
+    return res.json({ order, deliveryPartner: current ? { name: current.dpId?.name, state: current.state } : null });
+  }
   res.json({ order });
 };
 
@@ -190,7 +210,7 @@ exports.advance = async (req, res) => {
   const order = await atomic(async session => {
     const record = await Order.findOne({ orderNo: req.params.orderNo }).session(session);
     check(record, "Order not found.", 404);
-    check(record.paymentId && record.paymentStatus === "PAID", "Unpaid orders cannot be processed.");
+    check(!record.workflow && record.paymentId && record.paymentStatus === "PAID", "Unpaid or partner orders cannot be processed here.");
     const before = record.status;
     check(record.version === version && statuses.includes(status) && statuses.indexOf(status) === statuses.indexOf(before) + 1,
       "Invalid transition or stale order. Reload first.");

@@ -135,6 +135,64 @@ test('role boundaries preserve Admin and Vendor restrictions', () => {
   assert.equal(loginAllowed('customer', 'admin'), false);
 });
 
+test('only the explicit partner checkout opts into dispatch', async () => {
+  const requests: unknown[] = [];
+  const http = new HttpClient('https://example.invalid', async (_, options) => {
+    requests.push(JSON.parse(String(options?.body)));
+    return Response.json({ success: true });
+  });
+  http.token = 'test';
+  const api = new WalletApi(http);
+  const address = { _id: 'address', version: 4, recipientName: 'Test', mobile: '0000000000', house: '1',
+    streetArea: 'Area', city: 'City', state: 'State', pincode: '000000', type: 'HOME' as const };
+  await api.reviewOrder(2, address);
+  await api.reviewOrder(2, address, true);
+  await api.reviewOrder(2, address, false, 'MORNING');
+  await api.reviewOrder(2, address, true, 'NIGHT');
+  const original = { cartVersion: 2, addressId: 'address', addressVersion: 4 };
+  assert.deepEqual(requests, [original, { ...original, workflow: 'DP_V1' },
+    { ...original, preferredSlot: 'MORNING' }, { ...original, preferredSlot: 'NIGHT', workflow: 'DP_V1' }]);
+});
+
+test('delivery code stays out of vendor lookup and previews without a payment payload', async () => {
+  const code = 'MAPA-DP:1:example';
+  assert.equal(validVendorId(code), false);
+  const calls: { url: string; method?: string; body?: BodyInit | null }[] = [];
+  const http = new HttpClient('https://example.invalid', async (input, options) => {
+    calls.push({ url: String(input), method: options?.method, body: options?.body });
+    return new Response('{"orderNo":"MP-TEST","amount":40}');
+  });
+  http.token = 'test-token';
+  const preview = await new WalletApi(http).previewDelivery(code);
+  assert.equal(preview.amount, 40);
+  assert.deepEqual(calls, [{ url: 'https://example.invalid/order/delivery-payments/preview', method: 'POST', body: JSON.stringify({ code }) }]);
+});
+
+test('delivery confirmation retries the same request and checks the order without submitting another debit', async () => {
+  const calls: { url: string; method?: string; body?: BodyInit | null }[] = [];
+  const http = new HttpClient('https://example.invalid', async (input, options) => {
+    assert.equal(new Headers(options?.headers).get('Authorization'), 'Bearer test-token');
+    calls.push({ url: String(input), method: options?.method, body: options?.body });
+    if (calls.length === 1) throw new Error('Response lost');
+    return new Response('{"orderNo":"MP-TEST","paymentStatus":"PAID","transaction":{"_id":"receipt"}}');
+  });
+  http.token = 'test-token';
+  const api = new WalletApi(http);
+  const requestId = '1234567890abcdef12345678';
+  await assert.rejects(api.confirmDelivery('signed-code', requestId));
+  await api.confirmDelivery('signed-code', requestId);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(calls[0]?.url, 'https://example.invalid/order/delivery-payments/confirm');
+  assert.equal(calls[0]?.method, 'POST');
+  assert.deepEqual(JSON.parse(String(calls[0]?.body)), {
+    code: 'signed-code', requestId, confirmed: true, idempotencyKey: `delivery-${requestId}`,
+  });
+  await api.deliveryPayment('MP-TEST');
+  assert.deepEqual(calls[2], { url: 'https://example.invalid/order/orders/MP-TEST/payment', method: 'GET', body: undefined });
+  await api.confirmDelivery('new-code', '1234567890abcdef12345679');
+  assert.notEqual(JSON.parse(String(calls[3]?.body)).idempotencyKey, `delivery-${requestId}`);
+});
+
 test('payment accepts only positive whole-number amounts and sufficient balance', () => {
   assert.equal(validVendorId(vendor._id), true);
   for (const value of ['0', '-1', 'Infinity', '1e3', '1.001', '', '10.50', '100.25', '100abc', '10.0', '1,000', '+10', ' 10', '9007199254740992']) assert.throws(() => positiveAmount(value));

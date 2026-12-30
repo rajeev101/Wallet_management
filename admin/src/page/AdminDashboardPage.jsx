@@ -23,7 +23,8 @@ import DeviceManagementSection from "../components/common/DeviceManagementSectio
 import ExploreManagement from "../components/common/ExploreManagement";
 import OrderManagement from "../components/common/OrderManagement";
 import OrderProcessing from "../components/common/OrderProcessing";
-import { orderApiEnabled } from "../api/admin";
+import { deliveryEnabled, orderApiEnabled } from "../api/admin";
+import DeliveryManagement from "../components/common/DeliveryManagement";
 import { createNotificationInbox } from "../../../shared/notificationInbox";
 
 const formatNumber = (value) => new Intl.NumberFormat("en-US").format(Number(value || 0));
@@ -991,6 +992,7 @@ function AdminDashboardPage({ setPage }) {
             ["customers", "Customers", "students"],
             ["devices", "Device Management", "user"],
             ["explore", "Explore MA-PA", "grid"],
+            ...(deliveryEnabled ? [["delivery", "Delivery Partners", "user"]] : []),
             ["vendors", "Vendors", "store"],
             ["transactions", "Transactions", "swap"],
             ["wallet", "Wallet", "wallet"],
@@ -1058,6 +1060,8 @@ function AdminDashboardPage({ setPage }) {
                       ? "Explore MA-PA"
                     : activeView === "order"
                       ? "Order Catalogue"
+                    : activeView === "delivery"
+                      ? "Delivery Partner Management"
                     : activeView === "devices"
                       ? "Device Management"
                     : activeView === "dashboard"
@@ -1197,6 +1201,7 @@ function AdminDashboardPage({ setPage }) {
         ) : (
           <>
             {activeView === "devices" && <DeviceManagementSection Icon={AdminIcon} />}
+            {deliveryEnabled && activeView === "delivery" && <DeliveryManagement />}
             {activeView === "explore" && <ExploreManagement />}
             {orderApiEnabled && activeView === "order" && <OrderManagement />}
             {orderApiEnabled && activeView === "orders" && <OrderProcessing />}
@@ -1963,8 +1968,7 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [sortOrder, setSortOrder] = useState("newest");
   const [currentPage, setCurrentPage] = useState(1);
 
   const receivedTransactions = [...transactions].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
@@ -1984,23 +1988,14 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
     const matchesSearch = !searchTerm.trim() || transactionId.toLowerCase().includes(searchTerm.trim().toLowerCase());
     const matchesStatus = statusFilter === "all" || status === statusFilter;
     const matchesType = typeFilter === "all" || transactionType === typeFilter;
-    const transactionDate = transaction.createdAt ? new Date(transaction.createdAt) : null;
-    const matchesStartDate = !startDate || (transactionDate && !Number.isNaN(transactionDate.getTime()) && transactionDate >= new Date(`${startDate}T00:00:00`));
-    const endExclusive = endDate ? new Date(`${endDate}T00:00:00`) : null;
-    if (endExclusive) endExclusive.setDate(endExclusive.getDate() + 1);
-    const matchesEndDate = !endDate || (transactionDate && !Number.isNaN(transactionDate.getTime()) && transactionDate < endExclusive);
-
-    return matchesSearch && matchesStatus && matchesType && matchesStartDate && matchesEndDate;
+    return matchesSearch && matchesStatus && matchesType;
   });
 
+  if (sortOrder === "oldest") filteredTransactions.reverse();
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
   const visiblePage = Math.min(currentPage, totalPages);
   const pageTransactions = filteredTransactions.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter, typeFilter, startDate, endDate]);
 
   const getReceivedTransactionRow = (transaction) => {
     const createdAt = transaction.createdAt ? new Date(transaction.createdAt) : null;
@@ -2065,7 +2060,7 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
         </article>
       </section>
 
-      <section className="dashboard-student-transactions-toolbar" aria-label="Vendor transaction filters">
+      <section className="dashboard-student-transactions-toolbar" aria-label="Vendor transaction filters" onChange={() => setCurrentPage(1)}>
         <div className="dashboard-student-transactions-field">
           <label htmlFor="vendor-transaction-search">Search by Transaction ID</label>
           <input
@@ -2104,7 +2099,7 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
         </div>
       </section>
 
-      {sortedTransactions.length === 0 ? (
+      {filteredTransactions.length === 0 ? (
         <p className="dashboard-modal-empty">No transactions match the selected filters.</p>
       ) : (
         <>
@@ -2145,7 +2140,7 @@ function VendorReceivedTransactionsPage({ vendor, transactions }) {
 
           <div className="dashboard-student-transactions-pagination">
             <span>
-              Showing {pageTransactions.length} of {sortedTransactions.length} transactions
+              Showing {pageTransactions.length} of {filteredTransactions.length} transactions
             </span>
             <div>
               <button
@@ -2571,6 +2566,7 @@ function TransactionDetailsList({ transactions }) {
 const exploreViews = [["explore", "Manage Categories"], ["order", "Order Catalogue"], ["orders", "Orders"]];
 
 function availableView(view) {
+  if (view === "delivery" && !deliveryEnabled) return "dashboard";
   if (!orderApiEnabled && (view === "order" || view === "orders")) return "explore";
   return view || "dashboard";
 }

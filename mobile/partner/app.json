@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "MA-PA Delivery",
+    "slug": "mapa-delivery-partner",
+    "version": "1.0.5",
+    "orientation": "portrait",
+    "android": { "package": "in.mapawallet.delivery", "versionCode": 6, "blockedPermissions": ["android.permission.RECORD_AUDIO"] },
+    "ios": { "bundleIdentifier": "in.mapawallet.delivery" },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-camera", { "cameraPermission": "Scan the assigned vendor's QR code.", "recordAudioAndroid": false }]
+    ]
+  }
+}

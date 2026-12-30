@@ -146,7 +146,7 @@ exports.login = async (req, res) => {
       email,
     }).select("+deviceBinding");
 
-    if (!user) {
+    if (!user || user.accountType === "delivery_partner") {
       return res.status(404).json({
         success: false,
         message: "User not found",
@@ -444,7 +444,7 @@ exports.forgotPassword = async (req, res) => {
     // Check if user exists
     const user = await User.findOne({ email: email.toLowerCase() });
 
-    if (!user) {
+    if (!user || user.accountType === "delivery_partner") {
       return res.status(404).json({
         success: false,
         message: "User not found",
@@ -545,11 +545,12 @@ exports.verifyOtp = async (req, res) => {
 
     // Exchange the OTP for a short-lived, single-use reset grant.
     const resetToken = crypto.randomBytes(32).toString("hex");
-    await User.findOneAndUpdate({ email: email.toLowerCase() }, {
+    const resetUser = await User.findOneAndUpdate({ email: email.toLowerCase(), accountType: { $ne: "delivery_partner" } }, {
       resetPasswordToken: crypto.createHash("sha256").update(resetToken).digest("hex"),
       resetPasswordExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
     });
     await OTP.deleteOne({ _id: otpRecord._id });
+    if (!resetUser) return res.status(401).json({ success: false, message: "Invalid OTP" });
     res.status(200).json({
       success: true,
       message: "OTP verified successfully",
@@ -593,6 +594,7 @@ exports.resetPassword = async (req, res) => {
 
     const user = await User.findOneAndUpdate({
       email: email.toLowerCase(),
+      accountType: { $ne: "delivery_partner" },
       resetPasswordToken: crypto.createHash("sha256").update(resetToken).digest("hex"),
       resetPasswordExpiresAt: { $gt: new Date() },
     }, {

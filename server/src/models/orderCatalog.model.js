@@ -93,6 +93,7 @@ const after = new Schema(stock, { _id: false });
 after.pre("validate", validateStock);
 const movement = new Schema({
   inventoryId: ref("OrderInventory"), sequence: integer(1), orderId: ref("Order", false),
+  assignmentId: ref("DeliveryAssignment", false),
   type: { ...text, enum: ["RECEIVE", "RESERVE", "RELEASE", "SALE", "LOSS", "CORRECTION", "PAUSE", "RESUME"] },
   deltaOnHand: integer(Number.MIN_SAFE_INTEGER), deltaReserved: integer(Number.MIN_SAFE_INTEGER),
   deltaSold: integer(Number.MIN_SAFE_INTEGER), after: { type: after, required: true },
@@ -113,6 +114,7 @@ const zone = new Schema({
   fee: integer(), freeAbove: { ...integer(), required: false },
 }, { _id: false });
 const policy = new Schema({
+  deliveryMode: { type: String, enum: ["LEGACY", "DP_V1"] },
   parentId: { ...ref("ExploreCategory"), unique: true, immutable: true },
   merchantId: ref("User"), currency: { type: String, enum: ["INR"], default: "INR", required: true },
   acceptingOrders: { type: Boolean, default: false }, walletEnabled: { type: Boolean, default: false },

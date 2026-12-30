@@ -20,6 +20,7 @@ export interface User {
 }
 export type Party = User | string | null;
 export interface Transaction {
+  partnerName?: string;
   _id: string;
   id?: string;
   type: 'payment' | 'wallet_topup' | 'refund';

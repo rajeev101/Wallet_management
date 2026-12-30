@@ -1,0 +1,6 @@
+{
+  "MORNING": "Morning (9 AM to 12 PM)",
+  "AFTERNOON": "Afternoon (12 PM to 4 PM)",
+  "EVENING": "Evening (4 PM to 7 PM)",
+  "NIGHT": "Night (7 PM to 11 PM)"
+}

@@ -47,7 +47,7 @@ export async function exportTransactions(items: Transaction[], name: string, inc
 export async function shareReceipt(transaction: Transaction) {
   const fields = [
     ['Transaction ID', transaction._id], ['Date & Time', dateTime(transaction.createdAt)],
-    ['Account Holder', partyName(holder(transaction))], ['Vendor', partyName(transaction.vendor)],
+    ['Account Holder', partyName(holder(transaction))], [transaction.partnerName ? 'Delivery Partner' : 'Vendor', transaction.partnerName || partyName(transaction.vendor)],
     ['Type', titleCase(transaction.type)], ['Amount', `INR ${Number(transaction.amount).toFixed(2)}`],
     ['Status', titleCase(transaction.status)], ['Description', transaction.description || ''],
   ];

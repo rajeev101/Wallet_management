@@ -29,7 +29,7 @@ const authMiddleware = async (
     );
 
     const user = await User.findById(decoded.userId).select("accountType vendorStatus authVersion accountVerificationStatus +deviceBinding");
-    if (!user) {
+    if (!user || user.accountType === "delivery_partner") {
       return res.status(401).json({ message: "Session user no longer exists" });
     }
 
