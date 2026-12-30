@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { adminLogin } from "../api/auth";
+import { adminLogin, isAdminPortalRole } from "../api/auth";
 import Button from "../components/common/Button";
 import InputField from "../components/common/InputField";
 import Logo from "../components/common/Logo";
@@ -45,7 +45,7 @@ function AdminLoginPage({ setPage }) {
         throw new Error(data?.message || "Unable to sign in. Please try again.");
       }
 
-      if (safeUser.accountType !== "admin") {
+      if (!isAdminPortalRole(safeUser.accountType)) {
         setStatus("Access denied. Admin credentials are required.");
         sessionStorage.removeItem("cpacToken");
         sessionStorage.removeItem("cpacUserType");

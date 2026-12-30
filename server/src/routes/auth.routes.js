@@ -43,7 +43,7 @@ router.post("/login", rateLimit({
   message: { success: false, code: "LOGIN_RATE_LIMITED", message: "Too many login attempts. Please try again later." },
 }), login);
 
-router.delete("/logout", authMiddleware, logout);
+router.delete("/logout", authMiddleware.withFundingReviewer, logout);
 
 router.post("/forgot-password", forgotPassword);
 
@@ -51,7 +51,7 @@ router.post("/verify-otp", verifyOtp);
 
 router.post("/reset-password", resetPassword);
 
-router.get("/profile", authMiddleware, getProfile);
+router.get("/profile", authMiddleware.withFundingReviewer, getProfile);
 
 router.put("/profile", authMiddleware, updateProfile);
 router.put("/password", authMiddleware, changePassword);

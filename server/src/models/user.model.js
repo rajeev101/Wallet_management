@@ -42,7 +42,7 @@ const userSchema = new mongoose.Schema(
 
     accountType: {
       type: String,
-      enum: ["student", "customer", "vendor", "admin", "delivery_partner"],
+      enum: ["student", "customer", "vendor", "admin", "delivery_partner", "dp_reviewer"],
       default: "student",
     },
 

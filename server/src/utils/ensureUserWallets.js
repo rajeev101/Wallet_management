@@ -2,7 +2,7 @@ const User = require("../models/user.model");
 const Wallet = require("../models/wallet.model");
 
 const ensureUserWallets = async () => {
-  const users = await User.find({ accountType: { $ne: "delivery_partner" } }, "_id accountType").lean();
+  const users = await User.find({ accountType: { $nin: ["delivery_partner", "dp_reviewer"] } }, "_id accountType").lean();
 
   if (!users.length) {
     return 0;

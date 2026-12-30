@@ -27,7 +27,7 @@ const bootstrapAdmin = async () => {
   const hashedPassword = await bcrypt.hash(adminPassword, 10);
 
   const adminUser = await User.findOneAndUpdate(
-    { email: adminEmail, accountType: { $ne: "delivery_partner" } },
+    { email: adminEmail, accountType: { $nin: ["delivery_partner", "dp_reviewer"] } },
     {
       $set: {
         name: adminName,

@@ -66,12 +66,39 @@ test("partner funding and approval on a disposable replica", async t => {
     await call(maker, requests, { ...initial, amount: 1001 }, 409);
     const { funding } = await call(maker, requests, initial, 201);
     const command = { fundingId: funding._id, idempotencyKey: crypto.randomUUID() };
+    const password = randomSecret();
+    const reviewer = await User.create({
+      name: "Independent reviewer", email: "reviewer@example.test", accountType: "dp_reviewer",
+      password: await require("bcryptjs").hash(password, 4), dpAdminScopes: ["approve"],
+    });
+    const { token: review, user: reviewerProfile } = await call("", "/auth/login", {
+      email: reviewer.email, password, accountType: "admin",
+    }, 200);
+    assert.equal(reviewerProfile.accountType, "dp_reviewer");
+    assert.deepEqual((await call(review, "/auth/profile", undefined, 200)).user, reviewerProfile);
+    assert.equal(await Wallet.exists({ owner: reviewer._id }), null);
+    assert.equal((await call(review, "/admin/dp/access", undefined, 200)).reviewOnly, true);
+    for (const path of ["/admin/stats", "/admin/customers", "/admin/dp/overview", partners,
+      "/auth/transactions", "/order/orders", `${requests}?status=CONSUMED`, `${requests}?sourceRef=${initial.sourceRef}`]) {
+      await call(review, path, undefined, 403);
+    }
+    await call(review, "/admin/add-money", {}, 403);
+    await call(review, requests, initial, 403);
+    await call(review, partners, command, 403);
+    const rejected = await call(maker, requests, { ...initial, sourceRef: crypto.randomUUID() }, 201);
+    await call(review, `${requests}/${rejected.funding._id}/reject`, decision, 200);
+    assert.deepEqual((await call(review, requests, undefined, 200)).requests.map(r => r._id), [funding._id]);
     const queue = await call(checker, requests, undefined, 200);
     assert.equal(queue.requests[0]._id, funding._id);
     await call(maker, requests, initial, 409);
     await call(maker, partners, command, 409);
     await call(maker, `${requests}/${funding._id}/approve`, decision, 403);
-    await call(checker, `${requests}/${funding._id}/approve`, decision, 200);
+    await call(review, `${requests}/${funding._id}/approve`, decision, 200);
+    await call(review, `${requests}/${funding._id}/reject`, decision, 409);
+    await User.updateOne({ _id: reviewer._id }, { dpAdminScopes: [] });
+    await call(review, requests, undefined, 403);
+    await call(maker, partners, command, 409);
+    await User.updateOne({ _id: reviewer._id }, { dpAdminScopes: ["approve"] });
     mailer.sendMail = async () => { throw new Error("Synthetic delivery failure"); };
     const first = await call(maker, partners, command, 201);
     assert.equal(first.invitationStatus, "DELIVERY_FAILED");

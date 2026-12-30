@@ -21,7 +21,16 @@ const deviceController = require("../controllers/device.controller");
 
 const router = express.Router();
 
-router.use(authMiddleware.verifyToken, authMiddleware.verifyAdmin);
+router.use(authMiddleware.withFundingReviewer);
+if (process.env.DP_FUNDING === "true" && process.env.DP_ACCOUNTS === "true") {
+  const { reviewer } = require("./deliveryFunding.routes");
+  router.use((req, res, next) => {
+    if (req.user.accountType !== "dp_reviewer") return next();
+    req.admin = { _id: req.user.userId };
+    return reviewer(req, res, next);
+  });
+}
+router.use(authMiddleware.verifyAdmin);
 
 const explore = require("../controllers/explore.controller");
 router.get("/explore/categories", explore.adminList);

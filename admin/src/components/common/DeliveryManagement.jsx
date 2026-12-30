@@ -108,7 +108,7 @@ function Workspace({ access, tab, select, target }) {
   return <>
     <div className="explore-options">
       <h2>{tab} {target?.partnerCode || target?.orderNo}</h2>
-      {tab === "Funding" && <select aria-label="Funding status" value={filter} onChange={e => { setFilter(e.target.value); reload(); }}>
+      {tab === "Funding" && !access.reviewOnly && <select aria-label="Funding status" value={filter} onChange={e => { setFilter(e.target.value); reload(); }}>
         {["REQUESTED", "APPROVED", "CONSUMED", "REJECTED"].map(state => <option key={state}>{state}</option>)}
       </select>}
       <button disabled={busy} onClick={() => reload()}>Refresh</button>
@@ -219,7 +219,7 @@ export default function DeliveryManagement() {
     ...(access.dispatch && can("dispatch") ? ["Overview"] : []),
     ...(access.funding && can("read") ? ["Accounts"] : []),
     ...(access.funding && can("fund") ? ["Create partner"] : []),
-    ...(access.funding && can("read") ? ["Funding"] : []),
+    ...(access.funding && (can("read") || access.reviewOnly) ? ["Funding"] : []),
     ...(access.dispatch && can("dispatch") ? ["Unassigned", "Assigned", ...(access.collection ? ["Collection cases"] : []), "Deliveries"] : []),
     ...(access.dispatch && can("read") ? ["Vendor payments", buyerPayments] : []),
   ];

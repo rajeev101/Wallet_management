@@ -174,12 +174,16 @@ exports.login = async (req, res) => {
 
     // Student/customer roles always come from the database, regardless of any
     // legacy role field in a request. Preserve existing vendor/admin checks.
-    if (!["student", "customer"].includes(user.accountType) && req.body.accountType && String(req.body.accountType).toLowerCase() !== user.accountType) {
+    const loginRole = user.accountType === "dp_reviewer" ? "admin" : user.accountType;
+    if (!["student", "customer"].includes(user.accountType) && req.body.accountType && String(req.body.accountType).toLowerCase() !== loginRole) {
       return res.status(403).json({ success: false, message: "Use the login page for your account type." });
     }
 
     const claims = await authorizeDeviceLogin(user, req.body);
     const token = generateToken(user._id, claims);
+    if (user.accountType === "dp_reviewer") {
+      return res.json({ success: true, token, user: { accountType: user.accountType, name: user.name } });
+    }
 
     let wallet = await Wallet.findOne({ owner: user._id });
     if (!wallet) {
@@ -234,6 +238,9 @@ exports.getProfile = async (req, res) => {
       });
     }
 
+    if (user.accountType === "dp_reviewer") {
+      return res.json({ success: true, user: { accountType: user.accountType, name: user.name } });
+    }
     let wallet = await Wallet.findOne({ owner: user._id });
     if (!wallet) {
       wallet = await Wallet.create({
