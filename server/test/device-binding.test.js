@@ -210,6 +210,58 @@ test("Student cannot read Admin device details, history or blocked attempts", as
   }
 });
 
+async function seedDueReceipts(count, now) {
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const user = await createUser();
+  return PushDelivery.create(Array.from({ length: count }, () => ({
+    eventKey: crypto.randomUUID(), recipient: user._id, transactionId: new mongoose.Types.ObjectId(),
+    title: "Wallet", body: "Test update", status: "sent", attempts: 1, completedAt: now, nextAttemptAt: now,
+    tickets: [{ token: `ExponentPushToken[${crypto.randomUUID()}]`, receiptId: crypto.randomUUID() }],
+  })));
+}
+
+test("a sustained push receipt outage progresses past ten jobs and stops after expiry", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const now = new Date();
+  const jobs = await seedDueReceipts(11, now);
+  const ids = jobs.map(job => job.tickets[0].receiptId).sort();
+  const filter = { _id: { $in: jobs.map(job => job._id) }, status: "sent", attempts: 1 };
+  const interval = 15 * 60 * 1000;
+  const day = 24 * 3600000;
+  t.mock.timers.enable({ apis: ["Date"], now: now.getTime() });
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async () => []);
+  const polls = [];
+  t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async requested => {
+    polls.push(...requested);
+    throw new Error("Simulated sustained receipt outage");
+  });
+
+  for (const elapsed of [0, interval, day]) {
+    t.mock.timers.setTime(now.getTime() + elapsed);
+    await runPushWorkerOnce();
+    assert.equal(polls.length, 10);
+    await runPushWorkerOnce();
+    assert.deepEqual(polls.splice(0).sort(), ids);
+    assert.equal(await PushDelivery.countDocuments({
+      ...filter, tickets: { $size: 1 }, nextAttemptAt: new Date(Date.now() + interval),
+    }), jobs.length);
+    t.mock.timers.tick(interval - 1);
+    await runPushWorkerOnce();
+    assert.equal(polls.length, 0);
+  }
+  t.mock.timers.tick(1);
+  await runPushWorkerOnce();
+  await runPushWorkerOnce();
+  assert.equal(await PushDelivery.countDocuments({ ...filter, tickets: { $size: 0 } }), jobs.length);
+  const count = polls.length;
+  t.mock.timers.tick(interval);
+  await runPushWorkerOnce();
+  assert.equal(polls.length, count);
+  assert.equal(send.mock.callCount(), 0);
+});
+
 test("Admin reset excludes stale push-device registrations without sending to Expo", async () => {
   const user = await createUser(); await login(user, device());
   const before = await loadUser(user._id);
@@ -227,6 +279,185 @@ test("Admin reset excludes stale push-device registrations without sending to Ex
     assert.equal(sent, false);
     assert.equal((await PushDelivery.findById(job._id)).status, "sent");
   } finally { Expo.prototype.sendPushNotificationsAsync = originalSend; }
+});
+
+test("a shared phone receives only the new account's queued push after switching owners", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async messages =>
+    messages.map(() => ({ status: "ok", id: crypto.randomUUID() })));
+  const phone = device();
+  const body = { token: `ExponentPushToken[${crypto.randomUUID()}]`, platform: phone.platform };
+  const student = await createUser();
+  const customer = await createUser("customer");
+  const queue = recipient => PushDelivery.create({ eventKey: crypto.randomUUID(), recipient,
+    transactionId: new mongoose.Types.ObjectId(), title: "Wallet", body: "Test update" });
+  const first = await login(student, phone);
+  assert.equal((await request("/auth/push/devices", { method: "POST", token: first.body.token, body })).status, 200);
+  const pending = await queue(student._id);
+  const second = await login(customer, phone);
+  assert.equal((await request("/auth/push/devices", { method: "POST", token: second.body.token, body })).status, 200);
+  // A delayed cleanup from the previous account must not remove the new registration.
+  assert.equal((await request("/auth/push/devices", { method: "DELETE", token: first.body.token, body })).status, 200);
+  await queue(customer._id);
+  await runPushWorkerOnce();
+  assert.equal((await PushDelivery.findById(pending._id)).status, "sent");
+  const messages = send.mock.calls.flatMap(call => call.arguments[0]);
+  assert.deepEqual(messages.map(message => [message.to, message.data.recipientId]), [[body.token, String(customer._id)]]);
+});
+
+test("buyer pushes omit queued transaction and delivery details even for pre-existing jobs", async t => {
+  for (const key of ["DP_NOTIFY", "DP_ASSIGNMENT"]) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+    process.env[key] = "true";
+  }
+  const { Expo } = require("expo-server-sdk");
+  const PushDevice = require("../src/models/pushDevice.model");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async messages =>
+    messages.map(() => ({ status: "ok", id: crypto.randomUUID() })));
+  for (const [role, field] of [["student", "transactionId"], ["customer", "deliveryEventId"]]) {
+    const user = await createUser(role);
+    const token = `ExponentPushToken[${crypto.randomUUID()}]`;
+    await PushDevice.create({ owner: user._id, token, platform: "android", expiresAt: new Date(Date.now() + 3600000) });
+    await PushDelivery.create({ eventKey: crypto.randomUUID(), recipient: user._id,
+      [field]: new mongoose.Types.ObjectId(), title: "Private update", body: "Private details" });
+    await runPushWorkerOnce();
+    const messages = send.mock.calls.flatMap(call => call.arguments[0]).filter(message => message.to === token);
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].title, "MA-PA Wallet");
+    assert.equal(messages[0].body, "Open the app to check your notifications.");
+    assert.deepEqual(messages[0].data, { screen: "Notifications", recipientId: String(user._id) });
+  }
+});
+
+test("a push worker recovering an interrupted send skips the persisted accepted ticket", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDevice = require("../src/models/pushDevice.model");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const [job] = await seedDueReceipts(1, new Date());
+  const accepted = job.tickets[0];
+  const remaining = `ExponentPushToken[${crypto.randomUUID()}]`;
+  await PushDevice.create([accepted.token, remaining].map(token => ({
+    owner: job.recipient, token, platform: "android", expiresAt: new Date(Date.now() + 3600000),
+  })));
+  await PushDelivery.updateOne({ _id: job._id }, {
+    $set: { status: "sending", lockedUntil: new Date(0) }, $unset: { completedAt: 1 },
+  });
+  const receipt = crypto.randomUUID();
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async () => [{ status: "ok", id: receipt }]);
+  const check = t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async ids =>
+    Object.fromEntries(ids.map(id => [id, { status: "ok" }])));
+  await runPushWorkerOnce();
+  assert.deepEqual(send.mock.calls[0].arguments[0].map(message => message.to), [remaining]);
+  assert.ok(await PushDelivery.exists({ _id: job._id, status: "sent", attempts: 2, lockedUntil: { $exists: false } }));
+  await PushDelivery.updateOne({ _id: job._id }, { nextAttemptAt: new Date(0) });
+  await runPushWorkerOnce();
+  assert.deepEqual(check.mock.calls[0].arguments[0], [accepted.receiptId, receipt]);
+  assert.ok(await PushDelivery.exists({ _id: job._id, tickets: { $size: 0 } }));
+  assert.equal(send.mock.callCount(), 1);
+});
+
+for (const outcome of ["sent", "failed"]) {
+  test(`partial push retries only the rejected device and resolves receipts when ${outcome}`, async t => {
+    const { Expo } = require("expo-server-sdk");
+    const PushDevice = require("../src/models/pushDevice.model");
+    const PushDelivery = require("../src/models/pushDelivery.model");
+    const { runPushWorkerOnce } = require("../src/services/push.service");
+    const user = await createUser();
+    const tokens = [0, 1].map(() => `ExponentPushToken[${crypto.randomUUID()}]`);
+    await PushDevice.create(tokens.map(token => ({
+      owner: user._id, token, platform: "android", expiresAt: new Date(Date.now() + 3600000),
+    })));
+    const job = await PushDelivery.create({ eventKey: crypto.randomUUID(), recipient: user._id,
+      transactionId: new mongoose.Types.ObjectId(), title: "Wallet", body: "Test update" });
+    const receipts = tokens.map(() => crypto.randomUUID());
+    const batches = [];
+    t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async messages => {
+      batches.push(messages.map(message => message.to));
+      return messages.map(({ to }) => {
+        if (to === tokens[1] && (batches.length === 1 || outcome === "failed")) {
+          return { status: "error", details: { error: "MessageRateExceeded" } };
+        }
+        return { status: "ok", id: receipts[tokens.indexOf(to)] };
+      });
+    });
+    const check = t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async ids =>
+      Object.fromEntries(ids.map(id => [id, { status: "ok" }])));
+    async function runDue() {
+      await PushDelivery.updateOne({ _id: job._id }, { nextAttemptAt: new Date(0) });
+      await runPushWorkerOnce();
+      return PushDelivery.findById(job._id);
+    }
+
+    const pending = await runDue();
+    assert.deepEqual([...batches[0]].sort(), [...tokens].sort());
+    assert.equal(pending.status, "pending");
+    assert.deepEqual(pending.tickets.map(ticket => [ticket.token, ticket.receiptId]), [[tokens[0], receipts[0]]]);
+    const attempts = outcome === "sent" ? 2 : 8;
+    let result = pending;
+    for (let i = 1; i < attempts; i++) result = await runDue();
+    assert.equal(result.status, outcome);
+    assert.equal(result.attempts, attempts);
+    assert.equal(check.mock.callCount(), 0);
+    const resolved = await runDue();
+    await runPushWorkerOnce();
+    assert.equal(resolved.status, outcome);
+    assert.equal(resolved.tickets.length, 0);
+    assert.deepEqual(check.mock.calls.map(call => call.arguments[0]), [outcome === "sent" ? receipts : [receipts[0]]]);
+    assert.deepEqual(batches.slice(1), Array(attempts - 1).fill([tokens[1]]));
+  });
+}
+
+test("DeviceNotRegistered tickets and receipts remove only invalid devices still owned by the recipient", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDevice = require("../src/models/pushDevice.model");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const user = await createUser();
+  const customer = await createUser("customer");
+  const tokens = Array.from({ length: 4 }, () => `ExponentPushToken[${crypto.randomUUID()}]`);
+  const [immediate, delayed, transferred, healthy] = tokens;
+  await PushDevice.create(tokens.map(token => ({
+    owner: user._id, token, platform: "android", expiresAt: new Date(Date.now() + 3600000),
+  })));
+  const queue = () => PushDelivery.create({ eventKey: crypto.randomUUID(), recipient: user._id,
+    transactionId: new mongoose.Types.ObjectId(), title: "Wallet", body: "Test update" });
+  const invalid = { status: "error", details: { error: "DeviceNotRegistered" } };
+  const ids = new Map(tokens.map(token => [token, crypto.randomUUID()]));
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async messages =>
+    messages.map(({ to }) => to === immediate ? invalid : { status: "ok", id: ids.get(to) }));
+  const check = t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async requested =>
+    Object.fromEntries(requested.map(id => [id, id === ids.get(healthy) ? { status: "ok" } : invalid])));
+
+  const job = await queue();
+  await runPushWorkerOnce();
+  assert.deepEqual(send.mock.calls[0].arguments[0].map(message => message.to).sort(), [...tokens].sort());
+  assert.deepEqual((await PushDevice.distinct("token", { owner: user._id })).sort(), [delayed, transferred, healthy].sort());
+  assert.ok(await PushDelivery.exists({ _id: job._id, status: "sent", attempts: 1, tickets: { $size: 3 } }));
+  assert.equal(check.mock.callCount(), 0);
+
+  await PushDevice.updateOne({ token: transferred }, { owner: customer._id });
+  await PushDelivery.updateOne({ _id: job._id }, { nextAttemptAt: new Date(0) });
+  await runPushWorkerOnce();
+  assert.equal(check.mock.callCount(), 1);
+  assert.deepEqual([...check.mock.calls[0].arguments[0]].sort(), [delayed, transferred, healthy].map(token => ids.get(token)).sort());
+  assert.equal(await PushDevice.exists({ token: delayed }), null);
+  assert.ok(await PushDevice.exists({ token: transferred, owner: customer._id }));
+  assert.ok(await PushDelivery.exists({ _id: job._id, attempts: 1, tickets: { $size: 0 } }));
+  assert.equal(send.mock.callCount(), 1);
+
+  await queue();
+  await runPushWorkerOnce();
+  assert.equal(send.mock.callCount(), 2);
+  assert.deepEqual(send.mock.calls[1].arguments[0].map(message => message.to), [healthy]);
 });
 
 test("a delayed push receipt does not resend an accepted notification", async t => {
@@ -253,6 +484,84 @@ test("a delayed push receipt does not resend an accepted notification", async t 
   assert.equal(check.mock.callCount(), 2);
   assert.equal(send.mock.callCount(), 1);
   assert.equal((await PushDelivery.findById(job._id)).tickets.length, 0);
+});
+
+test("a push receipt lookup failure does not block other jobs or resend accepted notifications", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const now = new Date();
+  const interval = 15 * 60 * 1000;
+  const jobs = await seedDueReceipts(2, now);
+  const ids = jobs.map(job => job.tickets[0].receiptId);
+  t.mock.timers.enable({ apis: ["Date"], now: now.getTime() });
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async () => []);
+  const lookups = [];
+  t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async ([id]) => {
+    if (!ids.includes(id)) return {};
+    lookups.push(id);
+    if (lookups.length === 1) throw new Error("Simulated receipt outage");
+    return { [id]: { status: "ok" } };
+  });
+
+  await runPushWorkerOnce();
+  assert.deepEqual([...lookups].sort(), [...ids].sort());
+  const [retry, resolved] = lookups.map(id => jobs[ids.indexOf(id)]._id);
+  assert.ok(await PushDelivery.exists({ _id: resolved, tickets: { $size: 0 } }));
+  const pending = await PushDelivery.findById(retry);
+  assert.equal(pending.tickets[0].receiptId, lookups[0]);
+  assert.equal(pending.nextAttemptAt.getTime(), now.getTime() + interval);
+  t.mock.timers.tick(interval - 1);
+  await runPushWorkerOnce();
+  assert.equal(lookups.length, 2);
+  t.mock.timers.tick(1);
+  await runPushWorkerOnce();
+  assert.deepEqual(lookups.slice(2), [lookups[0]]);
+  assert.ok(await PushDelivery.exists({ _id: retry, status: "sent", attempts: 1, tickets: { $size: 0 } }));
+  assert.equal(send.mock.callCount(), 0);
+});
+
+test("unresolved push receipt polls every 15 minutes and expires after 24 hours without resending", async t => {
+  const { Expo } = require("expo-server-sdk");
+  const PushDevice = require("../src/models/pushDevice.model");
+  const PushDelivery = require("../src/models/pushDelivery.model");
+  const { runPushWorkerOnce } = require("../src/services/push.service");
+  const user = await createUser();
+  const token = `ExponentPushToken[${crypto.randomUUID()}]`;
+  await PushDevice.create({ owner: user._id, token, platform: "android", expiresAt: new Date(Date.now() + 48 * 3600000) });
+  const job = await PushDelivery.create({ eventKey: crypto.randomUUID(), recipient: user._id,
+    transactionId: new mongoose.Types.ObjectId(), title: "Wallet", body: "Test update" });
+  const receipt = crypto.randomUUID();
+  const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async () => [{ status: "ok", id: receipt }]);
+  const polls = [];
+  const start = job.nextAttemptAt.getTime();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  t.mock.method(Expo.prototype, "getPushNotificationReceiptsAsync", async ids => {
+    if (ids.includes(receipt)) polls.push(Date.now() - start);
+    return {};
+  });
+  await runPushWorkerOnce();
+  const interval = 15 * 60 * 1000;
+  const day = 24 * 3600000;
+  for (const due of [interval, 2 * interval]) {
+    t.mock.timers.setTime(start + due - 1);
+    await runPushWorkerOnce();
+    t.mock.timers.tick(1);
+    await runPushWorkerOnce();
+  }
+  assert.deepEqual(polls, [interval, 2 * interval]);
+  t.mock.timers.setTime(start + day);
+  await runPushWorkerOnce();
+  assert.equal(polls.at(-1), day);
+  assert.equal((await PushDelivery.findById(job._id)).tickets[0].receiptId, receipt);
+  t.mock.timers.tick(interval);
+  await runPushWorkerOnce();
+  assert.ok(await PushDelivery.exists({ _id: job._id, status: "sent", attempts: 1, tickets: { $size: 0 } }));
+  const count = polls.length;
+  t.mock.timers.tick(interval);
+  await runPushWorkerOnce();
+  assert.equal(polls.length, count);
+  assert.equal(send.mock.callCount(), 1);
 });
 
 test("reading a delivery twice preserves other unread messages and other recipients' inboxes", async () => {

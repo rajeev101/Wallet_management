@@ -223,6 +223,7 @@ test("balance-checked unpaid orders and legacy paid delivery", async t => {
     const { Assignment, Event, Settlement } = require("../src/models/deliveryAssignment.model");
     const Notification = require("../src/models/notification.model");
     const PushDelivery = require("../src/models/pushDelivery.model");
+    const PushDevice = require("../src/models/pushDevice.model");
     const { expireOffers } = require("../src/services/deliveryAssignment.service");
     const { digest } = require("../src/services/deviceBinding.service");
     await Promise.all([Partner, Grant, Assignment, Event, Settlement, Notification, PushDelivery].map(model => model.init()));
@@ -293,37 +294,98 @@ test("balance-checked unpaid orders and legacy paid delivery", async t => {
     const devices = {};
     for (const role of [old, next]) {
       devices[role] = `ExponentPushToken[${randomUUID()}]`;
-      await call("dp/push/devices", { platform: "android", token: devices[role] }, 200, role);
+      const registered = await call("dp/push/devices", { platform: "android", token: devices[role] }, 200, role);
+      assert.equal(registered.recipientId, String((await PushDevice.findOne({ token: devices[role] })).owner));
     }
+    const originalOffer = await PushDelivery.findOne({ assignmentId: first.assignmentId, recipient: users[old], status: "pending" });
+    assert.ok(originalOffer);
     const second = await call(`${root}/reassign`, command(first.version, next), 200, "admin");
     await call(oldPath, undefined, 404, old);
     await call(`${oldPath}/accept`, command(first.version), 404, old);
     assert.equal((await call("dp/notifications", undefined, 200, old)).unreadCount, 3);
     const { Expo } = require("expo-server-sdk");
     const messages = [];
+    let rejectOffer;
     const send = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async chunk => {
       messages.push(...chunk);
+      if (rejectOffer && chunk.some(m => m.data.deliveryEventId === rejectOffer)) {
+        rejectOffer = undefined;
+        throw new Error("Simulated temporary Expo outage");
+      }
       return chunk.map(() => ({ status: "ok", id: randomUUID() }));
     });
     const { runPushWorkerOnce } = require("../src/services/push.service");
-    await runPushWorkerOnce();
-    await runPushWorkerOnce();
-    send.mock.restore();
+    async function failOfferOnce(assignmentId) {
+      const offer = await PushDelivery.findOne({ assignmentId, partnerApp: true, status: "pending" });
+      assert.ok(offer);
+      rejectOffer = String(offer.deliveryEventId);
+      await runPushWorkerOnce();
+      assert.equal(rejectOffer, undefined);
+      const pending = await PushDelivery.findOne({ _id: offer._id, status: "pending", attempts: 1,
+        nextAttemptAt: { $gt: new Date() }, tickets: { $size: 0 } });
+      assert.ok(pending);
+      return pending;
+    }
+    await t.test("live offer retries once at backoff with only the remaining lifetime", async t => {
+      const { offerExpiresAt } = await Assignment.findById(second.assignmentId);
+      t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+      const pending = await failOfferOnce(second.assignmentId);
+      const attempts = () => messages.filter(m => m.to === devices[next] &&
+        m.data.deliveryEventId === String(pending.deliveryEventId));
+      t.mock.timers.setTime(pending.nextAttemptAt.getTime() - 1);
+      await runPushWorkerOnce();
+      assert.equal(attempts().length, 1);
+      t.mock.timers.tick(1);
+      await runPushWorkerOnce();
+      await runPushWorkerOnce();
+      const sends = attempts();
+      assert.equal(sends.length, 2);
+      assert.ok(sends[1].ttl > 0 && sends[1].ttl < sends[0].ttl);
+      assert.equal(sends[1].ttl, Math.floor((offerExpiresAt.getTime() - Date.now()) / 1000));
+      assert.ok(await PushDelivery.exists({ _id: pending._id, status: "sent", attempts: 2, tickets: { $size: 1 } }));
+    });
     const deliveryMessages = messages.filter(m => m.data.deliveryEventId);
-    assert.deepEqual(deliveryMessages.map(m => m.to).sort(), Object.values(devices).sort());
+    assert.deepEqual(deliveryMessages.map(m => m.to).sort(), [devices[old], devices[next], devices[next]].sort());
+    const reassignment = await Event.findOne({ assignmentId: second.assignmentId, eventType: "AssignmentReassigned" });
+    assert.ok(reassignment);
+    assert.notEqual(String(originalOffer.deliveryEventId), String(reassignment._id));
+    for (const role of [old, next]) {
+      for (const message of deliveryMessages.filter(m => m.to === devices[role])) {
+        assert.equal(message.data.recipientId, String(users[role]));
+        assert.equal(message.data.deliveryEventId, String(reassignment._id));
+      }
+    }
+    assert.equal((await PushDelivery.findById(originalOffer._id)).attempts, 1);
     assert.ok(messages.every(m => !m.body.includes(placed.orderNo)));
     const decline = await call(`dp/assignments/${second.assignmentId}/decline`, command(second.version), 200, next);
     const expiring = await assign(command(decline.version, old));
+    const expiredOffer = await failOfferOnce(expiring.assignmentId);
+    await PushDelivery.updateOne({ _id: expiredOffer._id }, { nextAttemptAt: new Date(0) });
     await Assignment.updateOne({ _id: expiring.assignmentId }, { offerExpiresAt: new Date(0) });
+    assert.ok(await Assignment.exists({ _id: expiring.assignmentId, state: "ASSIGNED", isOpen: true }));
+    await runPushWorkerOnce();
+    assert.equal(messages.filter(m => m.data.deliveryEventId === String(expiredOffer.deliveryEventId)).length, 1);
+    assert.ok(await PushDelivery.exists({ _id: expiredOffer._id, attempts: 2, status: "failed", tickets: { $size: 0 } }));
+    const liveOffer = deliveryMessages.find(m => m.to === devices[next]);
+    assert.ok(liveOffer.ttl > 0 && liveOffer.ttl <= 900);
     await call(`dp/assignments/${expiring.assignmentId}/accept`, command(expiring.version), 409, old);
     await expireOffers();
     await expireOffers();
     assert.equal(await Event.countDocuments({ eventType: "AssignmentExpired" }), 1);
     const offered = await assign(command((await Settlement.findOne()).version, next));
+    const pendingOffer = await failOfferOnce(offered.assignmentId);
+    await PushDelivery.updateOne({ _id: pendingOffer._id }, { nextAttemptAt: new Date(0) });
     const job = `dp/assignments/${offered.assignmentId}`;
     const acceptCommand = command(offered.version);
     const accepted = await call(`${job}/accept`, acceptCommand, 200, next);
     await call(`${job}/accept`, acceptCommand, 200, next);
+    await Assignment.updateOne({ _id: offered.assignmentId }, { offerExpiresAt: new Date(0) });
+    const acceptedEvent = await Event.findOne({ assignmentId: offered.assignmentId, eventType: "AssignmentAccepted" });
+    await runPushWorkerOnce();
+    send.mock.restore();
+    assert.equal(messages.filter(m => m.data.deliveryEventId === String(pendingOffer.deliveryEventId)).length, 1);
+    assert.ok(await PushDelivery.exists({ _id: pendingOffer._id, attempts: 2, status: "failed", tickets: { $size: 0 } }));
+    assert.ok(messages.some(m => m.to === devices[next] && m.data.deliveryEventId === String(acceptedEvent._id)));
     const customerInbox = { recipient: users.student, type: "delivery" };
     const acceptance = await Notification.find({ ...customerInbox, text: /accepted your order/ });
     assert.equal(acceptance.length, 1);

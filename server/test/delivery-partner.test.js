@@ -238,13 +238,82 @@ test("isolated delivery partner sessions on a disposable replica", async t => {
     assert.equal((await send("/dp/auth/refresh", refresh)).status, 401);
     assert.equal((await send("/dp/me", undefined, rotated.data.token)).status, 401);
   });
-  await t.test("logout and suspension block current sessions", async () => {
+  await t.test("logout and suspension block current sessions and queued partner pushes", async t => {
+    const { Expo } = require("expo-server-sdk");
+    const PushDelivery = require("../src/models/pushDelivery.model");
+    const { runPushWorkerOnce } = require("../src/services/push.service");
+    const previous = process.env.DP_NOTIFY;
+    t.after(() => {
+      if (previous === undefined) delete process.env.DP_NOTIFY;
+      else process.env.DP_NOTIFY = previous;
+    });
+    process.env.DP_NOTIFY = "true";
+    const push = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async messages =>
+      messages.map(() => ({ status: "ok", id: crypto.randomUUID() })));
+    const register = async token => {
+      const deviceToken = `ExponentPushToken[${crypto.randomUUID()}]`;
+      assert.equal((await send("/dp/push/devices", { platform: "android", token: deviceToken }, token)).status, 200);
+      return deviceToken;
+    };
+    const queue = () => PushDelivery.create({ recipient: user._id, partnerApp: true, eventKey: crypto.randomUUID(),
+      deliveryEventId: new mongoose.Types.ObjectId(), title: "Delivery", body: "Test update" });
     const first = await login();
+    await register(first.token);
+    const pending = await queue();
     assert.equal((await send("/dp/auth/session", undefined, first.token, "DELETE")).status, 200);
+    await runPushWorkerOnce();
+    assert.equal((await PushDelivery.findById(pending._id)).attempts, 1);
+    assert.equal(push.mock.callCount(), 0);
     assert.equal((await send("/dp/auth/refresh", { refreshToken: first.refreshToken, device, clientType: "mobile" })).status, 401);
     assert.equal((await send("/dp/me", undefined, first.token)).status, 401);
     const second = await login();
+    const currentDevice = await register(second.token);
+    await t.test("repeated provider failures stop after eight attempts", async t => {
+      const job = await queue();
+      t.mock.timers.enable({ apis: ["Date"], now: job.nextAttemptAt.getTime() });
+      const outage = t.mock.method(Expo.prototype, "sendPushNotificationsAsync", async () => {
+        throw new Error("Simulated provider outage");
+      });
+      for (const delay of [60, 120, 240, 480, 960, 1920, 3600]) {
+        await runPushWorkerOnce();
+        const pending = await PushDelivery.findById(job._id);
+        assert.equal(pending.status, "pending");
+        assert.equal(pending.nextAttemptAt.getTime() - Date.now(), delay * 1000);
+        t.mock.timers.setTime(pending.nextAttemptAt.getTime());
+      }
+      await runPushWorkerOnce();
+      t.mock.timers.tick(2 * 3600000);
+      await runPushWorkerOnce();
+      assert.equal(outage.mock.callCount(), 8);
+      assert.ok(await PushDelivery.exists({ _id: job._id, status: "failed", attempts: 8,
+        completedAt: { $type: "date" }, lockedUntil: { $exists: false }, tickets: { $size: 0 } }));
+    });
+    await t.test("an interrupted final attempt cannot trigger a ninth send", async () => {
+      const job = await queue();
+      await PushDelivery.updateOne({ _id: job._id }, {
+        $set: { status: "sending", attempts: 8, lockedUntil: new Date(Date.now() + 120000) },
+      });
+      await runPushWorkerOnce();
+      assert.ok(await PushDelivery.exists({ _id: job._id, status: "sending", attempts: 8 }));
+      await PushDelivery.updateOne({ _id: job._id }, { $set: { lockedUntil: new Date(0) } });
+      await runPushWorkerOnce();
+      assert.equal(push.mock.callCount(), 0);
+      assert.ok(await PushDelivery.exists({ _id: job._id, status: "failed", attempts: 8,
+        completedAt: { $type: "date" }, lockedUntil: { $exists: false } }));
+    });
+    const current = await queue();
+    await PushDelivery.updateOne({ _id: current._id }, {
+      $set: { status: "sending", attempts: 7, lockedUntil: new Date(0) },
+    });
+    await runPushWorkerOnce();
+    assert.ok(await PushDelivery.exists({ _id: current._id, status: "sent", attempts: 8, tickets: { $size: 1 } }));
+    const messages = push.mock.calls.flatMap(call => call.arguments[0]);
+    assert.deepEqual(messages.map(m => [m.to, m.data.deliveryEventId]), [[currentDevice, String(current.deliveryEventId)]]);
+    const beforeSuspension = await queue();
     await Partner.updateOne({ _id: user._id }, { status: "SUSPENDED" });
+    await runPushWorkerOnce();
+    assert.equal((await PushDelivery.findById(beforeSuspension._id)).attempts, 1);
+    assert.equal(push.mock.callCount(), 1);
     assert.equal((await send("/dp/me", undefined, second.token)).status, 401);
     assert.equal((await send("/dp/auth/login", credentials)).status, 401);
   });

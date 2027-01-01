@@ -12,7 +12,7 @@ exports.registerDevice = async (req, res) => {
         ...(req.dp ? { partnerSession: req.dp.familyId } : {}),
         expiresAt: req.authExpiresAt || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
     }, { upsert: true, runValidators: true });
-    return res.json({ success: true });
+    return res.json({ success: true, ...(req.dp ? { recipientId: req.user.userId } : {}) });
   } catch (error) {
     return res.status(503).json({ success: false, message: "Could not register notifications. Please try again." });
   }

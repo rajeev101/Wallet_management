@@ -6,28 +6,35 @@ const User = require("../models/user.model");
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 const partnerExpo = new Expo({ accessToken: process.env.DP_EXPO_ACCESS_TOKEN });
 const receiptDelay = 15 * 60 * 1000;
+const maxAttempts = 8;
 
 async function deliver(job) {
   const provider = job.partnerApp ? partnerExpo : expo;
-  let ttl = 86400;
+  let expiresAt;
   if (job.paymentRequestId) {
     const { PaymentToken } = require("../models/deliveryAssignment.model");
     const request = await PaymentToken.findOne({ attemptId: job.paymentRequestId, state: "ACTIVE" }).select("expiresAt");
-    ttl = request ? Math.floor((request.expiresAt.getTime() - Date.now()) / 1000) : 0;
-    if (ttl <= 0) {
-      await PushDelivery.updateOne({ _id: job._id }, { $set: { status: "failed", completedAt: new Date() }, $unset: { lockedUntil: 1 } });
-      return;
-    }
+    expiresAt = request?.expiresAt?.getTime() ?? 0;
   }
   const owner = await User.findOne({ _id: job.recipient, accountType: job.partnerApp ? "delivery_partner" : { $in: ["student", "customer"] } }).select("_id authVersion");
   const version = owner?.authVersion || 0;
   let partnerSession;
   if (owner && job.partnerApp) {
     const { Partner, Grant, refreshFilter } = require("../models/deliveryPartner.model");
-    const { Assignment } = require("../models/deliveryAssignment.model");
+    const { Assignment, Event } = require("../models/deliveryAssignment.model");
     const active = await Partner.exists({ _id: owner._id, status: "ACTIVE" });
-    const owned = !job.assignmentId || await Assignment.exists({ _id: job.assignmentId, dpId: owner._id, isOpen: true });
-    if (active && owned) {
+    const assignment = job.assignmentId && await Assignment.findOne({
+      _id: job.assignmentId, dpId: owner._id, isOpen: true,
+    }).select("state offerExpiresAt");
+    if (assignment?.state === "ASSIGNED") {
+      expiresAt = Math.min(expiresAt ?? Infinity, assignment.offerExpiresAt?.getTime() ?? 0);
+    } else if (assignment && job.deliveryEventId && await Event.exists({
+      _id: job.deliveryEventId, assignmentId: assignment._id, "result.state": "ASSIGNED",
+    })) {
+      // The offer is obsolete, even though the accepted delivery is still open.
+      expiresAt = 0;
+    }
+    if (active && (!job.assignmentId || assignment)) {
       const grant = await Grant.findOne({ dpId: owner._id, authVersion: version, state: "ISSUED", ...refreshFilter() });
       partnerSession = grant?.familyId;
     }
@@ -36,11 +43,22 @@ async function deliver(job) {
     owner: job.recipient, partnerSession: partnerSession || { $exists: false }, expiresAt: { $gt: new Date() },
     ...(version ? { authVersion: version } : { $or: [{ authVersion: 0 }, { authVersion: { $exists: false } }] }),
   }).lean() : [];
+  const ttl = expiresAt === undefined ? 86400 : Math.floor((expiresAt - Date.now()) / 1000);
+  if (ttl <= 0) {
+    await PushDelivery.updateOne({ _id: job._id }, { $set: { status: "failed", completedAt: new Date() }, $unset: { lockedUntil: 1 } });
+    return;
+  }
   const accepted = new Set(job.tickets.map(ticket => ticket.token));
+  // Android can display an in-flight alert after the phone has changed accounts.
+  const data = { screen: "Notifications", recipientId: String(job.recipient) };
+  const content = job.partnerApp ? {
+    title: job.title, body: job.body,
+    data: { ...data, ...(job.deliveryEventId ? { deliveryEventId: String(job.deliveryEventId) } : { transactionId: String(job.transactionId) }) },
+  } : {
+    title: "MA-PA Wallet", body: "Open the app to check your notifications.", data,
+  };
   const messages = devices.filter(device => !accepted.has(device.token)).map(device => ({
-    to: device.token, title: job.title, body: job.body, sound: "default", channelId: "transactions", priority: "high", ttl,
-    data: { screen: "Notifications", recipientId: String(job.recipient),
-      ...(job.deliveryEventId ? { deliveryEventId: String(job.deliveryEventId) } : { transactionId: String(job.transactionId) }) },
+    to: device.token, ...content, sound: "default", channelId: "transactions", priority: "high", ttl,
   }));
   let retry = false;
   for (const chunk of provider.chunkPushNotifications(messages)) {
@@ -67,7 +85,13 @@ async function checkReceipts() {
     const provider = job.partnerApp ? partnerExpo : expo;
     const resolved = [];
     for (const chunk of provider.chunkPushNotificationReceiptIds(job.tickets.map(ticket => ticket.receiptId))) {
-      const receipts = await provider.getPushNotificationReceiptsAsync(chunk);
+      let receipts;
+      try {
+        receipts = await provider.getPushNotificationReceiptsAsync(chunk);
+      } catch (error) {
+        console.error("Push receipt lookup failed:", error.name);
+        continue;
+      }
       for (const ticket of job.tickets) {
         const receipt = receipts[ticket.receiptId];
         if (!receipt) continue;
@@ -88,15 +112,25 @@ async function checkReceipts() {
 }
 
 async function runPushWorkerOnce() {
-  for (let count = 0; count < 20; count += 1) {
-    const now = new Date();
-    const deliveryEnabled = process.env.DP_NOTIFY === "true" && process.env.DP_ASSIGNMENT === "true";
-    const job = await PushDelivery.findOneAndUpdate({
-      ...(deliveryEnabled ? {} : { deliveryEventId: { $exists: false }, partnerApp: { $ne: true } }),
-      $or: [
+  const deliveryEnabled = process.env.DP_NOTIFY === "true" && process.env.DP_ASSIGNMENT === "true";
+  const scope = deliveryEnabled ? {} : { deliveryEventId: { $exists: false }, partnerApp: { $ne: true } };
+  const due = now => ({
+    ...scope,
+    $or: [
       { status: "pending", nextAttemptAt: { $lte: now } },
       { status: "sending", lockedUntil: { $lte: now } },
-    ] }, { $set: { status: "sending", lockedUntil: new Date(Date.now() + 120000) }, $inc: { attempts: 1 } }, { returnDocument: "after", sort: { createdAt: 1 } });
+    ],
+  });
+  // A worker can exit after claiming the final attempt but before recording its outcome.
+  const startedAt = new Date();
+  await PushDelivery.updateMany({ ...due(startedAt), attempts: { $gte: maxAttempts } }, {
+    $set: { status: "failed", completedAt: startedAt }, $unset: { lockedUntil: 1 },
+  });
+  for (let count = 0; count < 20; count += 1) {
+    const now = new Date();
+    const job = await PushDelivery.findOneAndUpdate({
+      ...due(now), attempts: { $not: { $gte: maxAttempts } },
+    }, { $set: { status: "sending", lockedUntil: new Date(Date.now() + 120000) }, $inc: { attempts: 1 } }, { returnDocument: "after", sort: { createdAt: 1 } });
     if (!job) break;
     if (Date.now() - new Date(job.createdAt).getTime() > 24 * 60 * 60 * 1000) {
       await PushDelivery.updateOne({ _id: job._id }, { $set: { status: "failed", completedAt: now }, $unset: { lockedUntil: 1 } });
@@ -104,7 +138,7 @@ async function runPushWorkerOnce() {
     }
     try { await deliver(job); }
     catch (error) {
-      const exhausted = job.attempts >= 8;
+      const exhausted = job.attempts >= maxAttempts;
       console.error("Push delivery attempt failed:", error.name);
       await PushDelivery.updateOne({ _id: job._id }, {
         $set: { status: exhausted ? "failed" : "pending", nextAttemptAt: new Date(Date.now() + Math.min(3600000, 30000 * 2 ** job.attempts)), ...(exhausted ? { completedAt: new Date() } : {}) },
